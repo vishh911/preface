@@ -8,7 +8,7 @@
 | Public pages and address script | 7 of 7 |
 | Missing keys, broken database | 6 of 6 |
 | Chromium, Firefox, WebKit behaviour | 286, 284 and 284, no failures |
-| Layout at 28 sizes, 320x568 to 2560x1440 | 1,246 checks, no failures |
+| Layout at 27 sizes, 320x568 to 2560x1440 | 1,246 checks, no failures |
 | Contrast, both themes | 184 checks, no failures |
 | axe accessibility rules | 72 of 72 screens, no violations |
 | 200% zoom and rotation | 39 of 39 |
