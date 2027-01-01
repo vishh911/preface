@@ -1,0 +1,14 @@
+{
+  "name": "preface",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Preface researches a prospect on public pages and drafts an email you can check.",
+  "devDependencies": {
+    "pixelmatch": "^8.0.0",
+    "playwright": "^1.66.1",
+    "pngjs": "^7.0.0",
+    "prettier": "^3.10.3",
+    "wrangler": "^4.172.1"
+  }
+}

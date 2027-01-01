@@ -1,0 +1,18 @@
+# Private reference material and originals
+/private/
+*.zip
+*.pdf
+# Secrets
+.env*
+.dev.vars*
+!.dev.vars.example
+# Local state and artifacts
+.wrangler/
+node_modules/
+*.sqlite*
+*.db
+test-results/
+traces/
+screenshots/
+.DS_Store
+.claude/settings.local.json

@@ -1,0 +1,221 @@
+/* ---------- The exploded drawing.  Sources are sheets. Two pins stand for the person and the offer. Only a sheet with both holes can sit on the draft. ---------- */
+const iX = (x, y) => +((x - y) * 0.866).toFixed(1),
+  iY = (x, y, z = 0) => +((x + y) * 0.5 - z).toFixed(1),
+  pt = (x, y, z) => iX(x, y) + ' ' + iY(x, y, z);
+const H = 82,
+  PIN = 58,
+  TH = 8;
+/* soft shade on the ground: nested outlines, so it looks the same in every browser */
+const shade = (x0, y0, x1, y1) =>
+  [2, 7, 12, 17, 22]
+    .map((g) => `<path d="M${pt(x0 - g, y0 - g)}L${pt(x1 + g, y0 - g)}L${pt(x1 + g, y1 + g)}L${pt(x0 - g, y1 + g)}Z"/>`)
+    .join('');
+const seg = (x1, x2, y, z = 0, cls = '', i = 0) =>
+  `<path class="ln ${cls}" style="--i:${i}" pathLength="1" d="M${pt(x1, y, z)}L${pt(x2, y, z)}"/>`;
+const face = `<path class="sd1" d="M${pt(-H, H)}L${pt(H, H)}L${pt(H, H, -TH)}L${pt(-H, H, -TH)}Z"/><path class="sd2" d="M${pt(H, H)}L${pt(H, -H)}L${pt(H, -H, -TH)}L${pt(H, H, -TH)}Z"/><path class="tp" d="M${pt(-H, -H)}L${pt(H, -H)}L${pt(H, H)}L${pt(-H, H)}Z"/>`;
+const ROWS = { lead: [70, 40, 88, 62, 80], cpo: [96, 84, 60, 92, 72], ray: [90, 66, 84, 96, 58], rize: [78, 92, 54, 88, 70] };
+function iso(r, opt = {}) {
+  const tight = opt.tight,
+    all = srcList(r),
+    list = ['ray', 'rize', 'lead', 'cpo'].filter((s) => all.includes(s)),
+    off = tight ? 256 : 300,
+    ch = chosen(r),
+    cs = ch && fnd(r, ch).s,
+    hp = opt.intro ?? 99,
+    fp = opt.flow ?? 99,
+    lit = fp >= 3,
+    gen = opt.gen,
+    seat = oOn(r) && hp >= 6,
+    pO = pOn(r) && hp >= 5,
+    oO = oOn(r) && hp >= 5,
+    W = tight ? 406 : 480;
+  const loc = (s) => {
+    const fs = ofSrc(r, s),
+      p = fs.some((f) => f.p[0]),
+      o = fs.some((f) => f.o[0]);
+    return !seat ? 'mid' : s === cs ? 'seat' : p ? 'left' : o ? 'right' : 'far';
+  };
+  const cnt = { left: 0, right: 0, far: 0 };
+  const vy = opt.crop ? -222 : -322,
+    vh = (tight ? 455 : 490) - (opt.crop ? 100 : 0),
+    ph = seat ? 176 : 292;
+  const at = (x, y) => `left:${(((x + W) / (2 * W)) * 100).toFixed(2)}%;top:${(((y - vy) / vh) * 100).toFixed(2)}%`;
+  const pos = {};
+  list.forEach((s, i) => {
+    const l = loc(s),
+      st = i >= hp ? 'none' : sst(r, s);
+    let x = 0,
+      z = 0;
+    if (l === 'mid') z = 70 + i * 60;
+    else if (l === 'seat') z = 24;
+    else {
+      z = 30 + cnt[l] * 44;
+      cnt[l]++;
+      x = l === 'left' ? -off : off;
+    }
+    pos[s] = { l, st, x, y: -z - (st === 'none' ? (opt.hero ? 120 : 70) : 0), z };
+  });
+  const sheet = (s) => {
+    const q = pos[s],
+      fs = ofSrc(r, s),
+      p = fs.some((f) => f.p[0]),
+      o = fs.some((f) => f.o[0]),
+      rd = q.st === 'read' || q.st === 'reading';
+    const hole = (x, y, on, yes, c) =>
+      `<ellipse class="ho ${c} ${!on ? 'un' : yes ? 'y' : 'n'}" cx="${iX(x, y)}" cy="${iY(x, y)}" rx="12" ry="7"/>`;
+    return `<g class="sh ${q.st} ${q.l}${S.src === s ? ' sel' : ''}${evs(r)[r.step - 1]?.dup?.includes(s) ? ' rep' : ''}" data-k="sh-${s}" ${q.st === 'none' || gen || hp < 9 || fp < 99 ? '' : `data-act="src" data-v="${s}"`} style="transform:translate(${q.x}px,${q.y}px)"><path class="hit" d="M${pt(-H, -H)}L${pt(H, -H)}L${pt(H, H)}L${pt(-H, H)}Z"/><path class="gh" d="M${pt(-H, -H)}L${pt(H, -H)}L${pt(H, H)}L${pt(-H, H)}Z"/><g class="up">${face}${seg(-50, -6, -46, 0, 'hd', 0)}${ROWS[s].map((w, i) => seg(-50, -50 + w, -26 + i * 18, 0, (i === 2 ? 'ps' : '') + (rd ? ' in' : ''), i)).join('')}${hole(-PIN, PIN, pO, p, 'hp')}${hole(PIN, -PIN, oO, o, 'hq')}</g></g>`;
+  };
+  const wrote = passed(r, 6) && hp >= 7 && fp >= 4,
+    ok = passed(r, 7) && hp >= 8 && fp >= 4,
+    none = seat && !ch,
+    nm = gen ? 'the person' : first(r.p.name);
+  const shd = list
+    .map((s) => {
+      const q = pos[s];
+      return `<g class="shd" data-k="sd-${s}" style="transform:translate(${q.x - 12}px,${q.l === 'seat' ? 4 : 10}px);opacity:${q.st === 'none' || q.st === 'found' || q.st === 'bad' ? 0 : q.l === 'seat' ? 1 : q.l === 'mid' ? (0.55 - q.z / 900).toFixed(2) : 0.8}">${shade(-H, -H, H, H)}</g>`;
+    })
+    .join('');
+  const base = `<g class="bs${none ? ' no' : ''}${wrote ? ' wr' : ''}"><path class="sd1" d="M${pt(-H, 152)}L${pt(H, 152)}L${pt(H, 152, -TH)}L${pt(-H, 152, -TH)}Z"/><path class="sd2" d="M${pt(H, 152)}L${pt(H, -H)}L${pt(H, -H, -TH)}L${pt(H, 152, -TH)}Z"/><path class="tp" d="M${pt(-H, -H)}L${pt(H, -H)}L${pt(H, 152)}L${pt(-H, 152)}Z"/>${seg(-52, 40, 102, 0, 'op' + (wrote ? ' in' : ''), 0)}${seg(-52, 58, 120, 0, wrote ? 'in' : '', 1)}${seg(-52, 26, 136, 0, wrote ? 'in' : '', 2)}</g>`;
+  const trace = `<path class="tr${ok ? ' in' : ''}" pathLength="1" d="M${pt(-50, 10, 24)}L${pt(-68, 10, 24)}L${pt(-68, H, 24)}L${pt(-68, H, 0)}L${pt(-68, 102, 0)}L${pt(-52, 102, 0)}"/>`;
+  const pin = (x, y, c, on) =>
+    `<g class="pin ${c}${on ? ' in' : ''}${seat ? ' lo' : ''}"><path d="M${pt(x, y, 0)}L${pt(x, y, 292)}" pathLength="1"/><ellipse class="pt" cx="${iX(x, y)}" cy="${iY(x, y, 292)}" rx="6" ry="3.5"/><ellipse cx="${iX(x, y)}" cy="${iY(x, y, 0)}" rx="6" ry="3.5"/></g>`;
+  /* a colour pulse that runs down a pin while an example settles */
+  const pulse = (x, y, c, on) =>
+      `<path class="pk ${c}${on ? ' go' : ''}" pathLength="1" d="M${pt(x, y, seat ? 176 : 292)}L${pt(x, y, 0)}"/>`,
+    stops = ['conflict', 'ambiguous'].includes(r.key);
+  const who = gen ? (opt.name ? (tight ? first(opt.name) : opt.name) : 'Your prospect') : tight ? nm : r.p.name;
+  let grid = '';
+  for (let i = -6; i <= 6; i++) {
+    const v = i * 62;
+    grid += `M${pt(v, -372, -6)}L${pt(v, 372, -6)}M${pt(-372, v, -6)}L${pt(372, v, -6)}`;
+  }
+  const lab = (s, sub) =>
+    `<button type="button" class="cl-b${hp < 9 || fp < 99 ? ' off' : ''}${S.src === s ? ' on' : ''}" data-k="lb-${s}" data-act="src" data-v="${s}" data-fk="src:${s}" aria-pressed="${S.src === s}">${tight ? SOURCES[s].tiny : SOURCES[s].short}${sub ? `<small>${sub}</small>` : ''}</button>`;
+  const sub = (s) =>
+    ({ found: rep(r, s) ? 'Found twice, counted once' : 'Found', reading: 'Reading now', read: 'Read', bad: 'Didn’t load' })[pos[s].st];
+  const grp = (l, cap) => {
+    const g = list.filter((s) => pos[s].l === l);
+    return g.length
+      ? `<div class="pile ${l}" data-k="pile-${l}" style="${at(l === 'left' ? -off : off, 104)}"><span>${cap}</span>${gen ? '' : g.map((s) => lab(s, pos[s].st === 'bad' ? 'Didn’t load' : SOURCES[s].date)).join('')}</div>`
+      : '';
+  };
+  const lg = (cap, l, c) => {
+    const g = list.filter((s) => pos[s].l === l);
+    return `<div class="${c}">${g.length ? `<span>${cap}</span>${gen ? '' : g.map((s) => lab(s, pos[s].st === 'bad' ? 'Didn’t load' : SOURCES[s].date)).join('')}` : ''}</div>`;
+  };
+  const legend = `<div class="lg3${seat ? '' : ' wait'}" data-k="lg3">${lg(`Fits ${esc(nm)} only`, 'left', '')}${lg('Fits both', 'seat', 'hit' + (lit ? '' : ' wait'))}${list.some((s) => pos[s].l === 'far') ? lg('Fits neither', 'far', '') : lg('Fits your offer only', 'right', '')}</div>`;
+  const live_ = list.filter((s) => pos[s].st !== 'none');
+  return `<div class="iso${opt.hero ? ' hero' : ''}${hp === 0 ? ' cut' : ''}${lit ? ' lit' : ''}${tight ? ' tight' : ''}" data-k="iso"><svg viewBox="${-W} ${vy} ${2 * W} ${vh}" role="img" aria-label="${gen ? 'Pages about a prospect are checked against the person and what you sell. Only a page that fits both is used in the draft.' : ch ? `${SOURCES[cs].short} connects to ${esc(r.p.name)} and to what you sell, so it is used in the draft` : 'Sources being checked against the person and what you sell'}"><path class="gr" d="${grid}"/>${none ? '' : `<g class="shd" style="transform:translate(-12px,10px)">${shade(-H, -H, H, 152)}</g>`}${base}<g>${shd}</g><g>${list.map(sheet).join('')}</g>${trace}${pin(-PIN, PIN, 'pp' + (['conflict', 'ambiguous'].includes(r.key) && pO ? ' wn' : ''), r.step > 0)}${pin(PIN, -PIN, 'pq', r.step > 0)}${opt.hero ? pulse(-PIN, PIN, 'k1' + (stops ? ' wn' : ''), fp >= 1 && fp < 99) + pulse(PIN, -PIN, 'k2', fp >= 2 && fp < 99 && !stops) : ''}</svg>
+  <div class="pl pl1" style="${at(iX(-PIN, PIN), -ph - (seat ? 12 : 19))}"><b data-k="who-${gen ? '' : esc(r.p.name)}">${esc(who)}</b></div><div class="pl pl2" style="${at(iX(PIN, -PIN), -ph - (seat ? 12 : 19))}"><b>What you sell</b></div>
+  ${seat && tight ? '' : seat ? `${cs && lit ? `<div class="seatl" data-k="seatl" style="${at(tight ? 30 : 34, 92)}">${gen ? '<b class="fb">Fits both</b>' : lab(cs, 'Fits both')}</div>` : ''}${grp('left', `Fits ${esc(nm)} only`)}${grp('right', 'Fits your offer only')}${grp('far', 'Fits neither')}` : gen ? '' : live_.map((s) => `<div class="sl" data-k="sl-${s}" style="${at(150, pos[s].y)}">${lab(s, opt.hero ? '' : sub(s))}</div>`).join('')}</div>${(seat || opt.hero) && tight ? legend : ''}`;
+}
+const stageList = (r) =>
+  `<ol class="sts">${STAGES.map((n, g) => {
+    const s = stageState(r, g);
+    return `<li class="${s}${S.stage === g ? ' on' : ''}"><button type="button" data-act="stage" data-v="${g}" data-fk="stage:${g}" aria-expanded="${S.stage === g}"><i></i><span>${n}</span>${s === 'now' && live(r) ? '<em>Now</em>' : s === 'next' && g === stageNow(r) + 1 ? '<em>Next</em>' : s === 'stop' ? '<em>Stopped</em>' : ''}</button></li>`;
+  }).join('')}</ol>`;
+const summary = (r, tabs) =>
+  `<section class="sum"><div><h1 tabindex="-1">${esc(r.p.name)}</h1><p>${r.p.title ? esc(r.p.title) + ', ' : ''}${esc(r.p.company)} ${b('editp', 'Edit prospect', 'txt', 's')}</p></div><div class="so"><span class="lab">What you sell</span><p>${esc(r.p.offer)} ${b('editoffer', 'Edit offer', 'txt', 's')}</p></div><div class="sr2">${tabs ? `<div class="seg2" role="group" aria-label="View">${b('tab', 'Draft', 'seg', 'draft', `aria-pressed="${S.tab === 'draft'}"`)}${b('tab', 'Research', 'seg', 'research', `aria-pressed="${S.tab === 'research'}"`)}</div>` : ''}<p class="hint">${when(r)}${live(r) ? ` <span class="ctl">${b('pause', S.play ? 'Pause' : 'Play', 'txt')}${b('skip', 'Skip to result', 'txt')}</span>` : ' ' + b('again', 'Research again', 'txt')}</p></div></section>`;
+function inspector(r) {
+  if (S.src)
+    return `<div class="insp" data-k="i-src"><div class="ih"><h2>Source</h2>${live(r) ? b('follow', 'Return to current step', 'txt') : ''}</div>${srcDetail(r, S.src)}</div>`;
+  if (S.stage !== null)
+    return `<div class="insp" data-k="i-st${S.stage}"><div class="ih"><h2>${STAGES[S.stage]}</h2>${live(r) ? b('follow', 'Return to current step', 'txt') : b('stage', 'Close', 'txt', S.stage)}</div>${detail(r, S.stage)}</div>`;
+  if (live(r))
+    return `<div class="insp" data-k="i-now">${nnl(r)}<p class="hint tip">Select a step or a source to read its details.</p></div>`;
+  if (!r.d) return `<div class="insp" data-k="i-stop">${stopBox(r)}</div>`;
+  const f = fnd(r, r.used);
+  return `<div class="insp" data-k="i-done"><div class="ih"><h2>Why the ${esc(SOURCES[f.s].short)} was used</h2></div>${part(r)}<p class="cn">${esc(f.fact)}</p>${reason(r, f)}<p class="why"><b>Why this one</b> ${esc(f.best)}</p><p class="hint tip">${COUNT[r.key]}. Select a step or a source to read its details.</p></div>`;
+}
+function draft(r) {
+  const f = fnd(r, r.used),
+    al = alts(r),
+    n = narrow();
+  const left = `<div class="dl">${part(r)}<article class="fi" data-k="fi-${f.id}"><p class="lab">Finding used in the draft</p><h2 id="fact">${esc(f.fact)}</h2>${S.open === f.id && !n ? psg(r, f) : n ? '' : b('open', 'View passage', 'txt', f.id)}${reason(r, f)}</article>${al.length ? `<div class="alt">${al.map((x) => `<div data-k="al-${x.id}"><p class="lab">Also fits</p><p class="cn">${esc(x.fact)}</p>${S.open === x.id ? psg(r, x) + reason(r, x) + prop(r, x) : b('open', 'View passage and proposed opening', 'txt', x.id)}</div>`).join('')}</div>` : ''}<div class="mini">${iso(r, { tight: 1, crop: 1 })}</div>${S.src ? `<div class="insp">${srcDetail(r, S.src)}</div>` : ''}</div>`;
+  const right = `<div class="dr"><div class="bar"><h2>Email</h2>${stat(r)}${acts(r)}</div>${copyfail(r)}${notice(r)}${subj(r)}${n && !S.editing ? reader(r, { under: () => (S.open === r.used ? psg(r, f) : '') }) + b('edit', 'Edit email', 'sec ee') : editor(r) + (n ? b('done', 'Finish editing', 'sec ee') : '')}${flag(r)}${!n && !edited(r) ? '<p class="hint tip">Click the subject or the email to edit it.</p>' : ''}</div>`;
+  return `<div class="split" id="split"><svg class="lead" aria-hidden="true"><path data-own data-k="lp"/><circle r="3.5" data-own data-k="lc"/></svg>${n ? right + left : left + right}</div>`;
+}
+/* Opening drawing. With no example loaded it explains the rule and names nobody. With one loaded it shows that person's sample. */
+const BEAT = [
+  'Reading public pages',
+  'Reading public pages',
+  'Reading public pages',
+  'Reading public pages',
+  'Reading public pages',
+  'Checking each page against both pins',
+  'Setting aside pages that fit only one',
+  'Starting the email from the page that fits both',
+  'Starting the email from the page that fits both',
+];
+function hero() {
+  const k = S.story,
+    run_ = mkRun(k || 'khilan', P(k || 'khilan'), 99, 'x');
+  uid--;
+  run_.id = 'example';
+  const done = S.intro === 99 && S.flow === 99,
+    pick = done && k && S.src && ofSrc(run_, S.src)[0],
+    stops = k === 'conflict',
+    nm = first(run_.p.name);
+  const cap =
+    S.intro < 99
+      ? `<p class="hb2" data-k="hc-${BEAT[S.intro]}">${BEAT[S.intro]}</p>`
+      : S.flow < 99
+        ? `<p class="hb2" data-k="hc-${k}">${stops ? `Checking ${nm}’s title` : `Finding the page that fits ${nm} and what you sell`}</p>`
+        : pick
+          ? `<div class="hy" data-k="hy-${S.src}"><p class="cn"><b>${esc(SOURCES[pick.s].short)}</b> ${stops ? 'Title check' : dec(run_, pick)}</p>${stops ? `<p class="dy">${esc(pick.p[1])}</p>` : yn(run_, pick)}</div>`
+          : stops
+            ? `<p class="os" data-k="os-c"><b>Research would stop here</b> Razorpay lists a different title, so Preface asks you first.</p>`
+            : k
+              ? `<p class="os" data-k="os-${k}"><b>Sample opening sentence</b> ${esc(DRAFT[dkey(run_, chosen(run_))][1][1][1])}</p>`
+              : `<p class="os" data-k="os-g">The email starts from the page that fits both.</p>`;
+  const foot = done
+    ? `${calm.matches ? '' : b('heroplay', 'Replay', 'txt')}${k ? `<span class="hint">Select a page to see ${stops ? 'what it says about him' : 'why it was kept or set aside'}.</span>` : ''}`
+    : '';
+  return (
+    iso(run_, { hero: 1, tight: S.w < 1340, intro: S.intro, flow: S.flow, gen: !k, name: S.form.name.trim() }) +
+    `<div class="oc" data-k="oc">${cap}<div class="hr">${foot}</div></div>`
+  );
+}
+const view = (r, k) => {
+  const top = `<header class="top">${logo()}<nav aria-label="Main">${b('new', 'New research', 'nv', 'n', S.view === 'new' ? 'aria-current="page"' : '')}${S.view === 'run' ? `<span class="nv cur" aria-current="page">${esc(first(r.p.name))}</span>` : ''}${b('history', 'History', 'nv', '', S.view === 'history' ? 'aria-current="page"' : '')}</nav>${themeBtn()}</header>`;
+  let m = '';
+  if (k === 'new') {
+    m = `<div class="op"><form class="of" data-fid="new" novalidate>${back()}<h1 tabindex="-1">Find one real reason to write to someone</h1><p class="ld">Preface reads public pages about your prospect, keeps the finding that fits both of you, and drafts an email you can check.</p>${exs()}<div class="fg">${fld('name', 'Prospect name')}${fld('company', 'Company')}${fld('title', 'Job title', 1)}${fld('domain', 'Company domain', 1, 'company.com')}${offerF()}</div>${unk()}${go()}</form><section class="ov" aria-label="How a finding is chosen">${hero()}</section></div>`;
+  } else if (k === 'history') {
+    const l = runs();
+    m = l.length
+      ? `<div class="hi"><h1 tabindex="-1">History</h1>${histNote()}<table><thead><tr><th>Prospect</th><th>Subject or reason</th><th>Status</th><th>Researched</th></tr></thead><tbody>${l.map((x) => `<tr data-k="${x.id}"><td>${b('openrun', `${esc(x.p.name)}<small>${esc(x.p.company)}</small>`, 'hb', x.id)}</td><td>${esc(gist(x))}</td><td>${status(x)}</td><td>${esc(live(x) ? 'In progress' : x.time)}</td></tr>`).join('')}</tbody></table></div>`
+      : histEmpty();
+  } else if (k === 'review' && S.tab === 'draft') m = summary(r, 1) + draft(r);
+  else
+    m =
+      summary(r, k === 'review') +
+      `<div class="rs">${stageList(r)}<div class="rv">${iso(r, { tight: S.w < 1340 })}</div>${inspector(r)}</div>`;
+  return top + `<main class="scr">${m}</main>`;
+};
+/* leader line from the open passage to the sentence it supports */
+const leader = (app) => {
+  const p = $('.lead path', app);
+  if (!p) return;
+  const c = $('.lead circle', app),
+    q = $('.fi .psg mark', app),
+    cl = $('.dr .cl.fact', app);
+  if (!q || !cl?.classList.contains('on') || narrow()) {
+    p.setAttribute('d', '');
+    c.setAttribute('visibility', 'hidden');
+    return;
+  }
+  const o = $('#split', app).getBoundingClientRect(),
+    a = q.getClientRects()[0],
+    z = cl.getBoundingClientRect(),
+    lh = Math.min(z.height, 27);
+  const x1 = a.right - o.left + 7,
+    y1 = a.top + a.height / 2 - o.top,
+    x2 = z.left - o.left - 40,
+    y2 = z.top + lh / 2 - o.top,
+    m = Math.round((x1 + x2) / 2) + 0.5;
+  p.setAttribute('d', `M${x1} ${y1}H${m}V${y2}H${x2}`);
+  c.setAttribute('cx', x1);
+  c.setAttribute('cy', y1);
+  c.removeAttribute('visibility');
+};
