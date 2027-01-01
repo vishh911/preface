@@ -3195,3 +3195,30 @@
     margin-top: 26px;
   }
 }
+/* Side panel: readable by default, and about half the page when someone wants to read */
+.pA .wd {
+  display: none;
+}
+@container app (min-width: 1180px) {
+  .pA .rs > .insp {
+    font-size: 16px;
+  }
+  .pA .rs > .insp .wd {
+    display: inline-flex;
+    justify-self: end;
+    margin: -12px 0 -8px;
+  }
+  .pA .rs.wide {
+    grid-template-columns: 246px minmax(0, 1fr) minmax(480px, 44%);
+  }
+  .pA .rs.wide > .insp {
+    padding: 26px 34px 34px;
+    font-size: 18px;
+  }
+  .pA .rs.wide > .insp :is(p, dd, dt, li, blockquote, h3, .hint, .dy, .b) {
+    font-size: 17px;
+  }
+  .pA .rs.wide > .insp h2 {
+    font-size: 26px;
+  }
+}

@@ -203,7 +203,7 @@ const view = (r, k) => {
   else
     m =
       summary(r, k === 'review') +
-      `<div class="rs">${stageList(r)}<div class="rv">${iso(r, { tight: S.w < 1366, flow: live(r) ? 99 : S.flow })}</div>${inspector(r)}</div>`;
+      `<div class="rs${S.wide ? ' wide' : ''}">${stageList(r)}<div class="rv">${iso(r, { tight: S.w < 1366, flow: live(r) ? 99 : S.flow })}</div>${inspector(r).replace('>', `>${b('wide', S.wide ? 'Narrower panel' : 'Wider panel', 'txt wd', '', `aria-pressed="${!!S.wide}"`)}`)}</div>`;
   return top + `<div class="bd${docked() ? ' dock' : ''}"><main class="scr">${m}</main>${helper()}</div>`;
 };
 /* leader line from the open passage to the sentence it supports */

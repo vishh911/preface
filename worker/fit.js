@@ -27,6 +27,10 @@ export function criteria(p, assumed = []) {
 }
 const many = (n, one, more = one + 's') => `${n} ${n === 1 ? one : more}`;
 /* An exclusion is "contradicted" when a page shows it applies. Not finding evidence is always Uncertain, never a mismatch. */
+const openLine = (open) => {
+  const ex = open.filter((c) => c.k === 'exclude').length, no = open.length - ex;
+  return [no && `${many(no, 'preference')} not confirmed`, ex && `${many(ex, 'exclusion')} still to check`].filter(Boolean).join(', ');
+};
 export function tier(list, prov) {
   const is = (s, ...k) => list.filter((c) => c.state === s && (!k.length || k.includes(c.k)));
   const live = list.filter((c) => c.state !== 'not_applicable'), must = live.filter((c) => c.k === 'must');
@@ -38,7 +42,8 @@ export function tier(list, prov) {
   if (!yes.length) return out(0, `The pages don’t say enough to judge this company against ${prov ? 'assumptions from your offer' : 'your criteria'}`);
   const wanted = live.filter((c) => c.k !== 'exclude'), missing = must.filter((c) => c.state !== 'supported');
   const strong = !soft.length && !missing.length && (must.length ? true : yes.length >= 2 && yes.length === wanted.length);
-  if (strong) return out(1, must.length ? `${many(must.length, 'must-have is', 'must-haves are')} supported and nothing conflicts${open.length ? `. ${open.length} ${open.length === 1 ? 'rule is' : 'rules are'} not confirmed` : ''}` : `${yes.length === 2 ? 'Both' : `All ${yes.length}`} ${prov ? 'assumptions' : 'preferences'} are supported`);
-  return out(2, [`${yes.length} of ${wanted.length} criteria supported`, soft.length && `${soft.length} contradicted`, open.length && `${open.length} not confirmed`].filter(Boolean).join(', '));
+  if (strong) return out(1, must.length ? `${many(must.length, 'must-have is', 'must-haves are')} supported and nothing conflicts${open.length ? `. ${openLine(open)}` : ''}` : `${yes.length === 2 ? 'Both' : `All ${yes.length}`} ${prov ? 'assumptions' : 'preferences'} are supported`);
+  const no = open.filter((c) => c.k !== 'exclude').length, ex = open.length - no;
+  return out(2, [`${yes.length} of ${wanted.length} ${prov ? 'assumptions' : 'criteria'} supported`, soft.length && `${soft.length} contradicted`, no && `${no} not confirmed`].filter(Boolean).join(', ') + (ex ? `. ${many(ex, 'exclusion')} still to check` : ''));
 }
 export const TIER = ['Unknown', 'Tier 1 · Strong fit', 'Tier 2 · Potential fit', 'Tier 3 · Weak fit'];

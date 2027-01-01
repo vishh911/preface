@@ -110,6 +110,17 @@ export function rank(list, { name, title, company, offer, terms }, keep) {
   });
   return scored.sort((a, b) => b.s - a.s).slice(0, keep).sort((a, b) => a.i - b.i);
 }
+// The passages one page contributes to the comparison. Half show who the person is. The rest are chosen only for what they say about the
+// offer's subject, otherwise biographies, which repeat the name and title, push out the passage that matters.
+export function pickLines(list, p, keep) {
+  const who = rank(list, p, Math.ceil(keep / 2)), has = new Set(who.map((x) => x.i));
+  const sell = [...new Set([...keywords(p.offer), ...keywords((p.terms || []).join(' '))])], exact = (p.terms || []).map((t) => words(t).join(' ')).filter((t) => t.includes(' '));
+  const rest = list.map((t, i) => {
+    const ws = words(t), w = new Set(ws), line = ` ${ws.join(' ')} `;
+    return { t, i, s: sell.filter((x) => w.has(x)).length + 2 * exact.filter((x) => line.includes(` ${x} `)).length - (/cookie|privacy policy|subscribe|sign up|log in/i.test(t) ? 3 : 0) };
+  }).filter((x) => !has.has(x.i)).sort((a, b) => b.s - a.s || a.i - b.i);
+  return [...who, ...rest.slice(0, keep - who.length)].sort((a, b) => a.i - b.i);
+}
 // Finds the quote in the passage and returns the page's own characters, or null
 export function literal(passage, quote) {
   const p = squash(passage), q = fold(quote).replace(/^[.…\s"']+|[.…\s"']+$/g, '');
@@ -126,6 +137,19 @@ export function longest(passage, quote) {
   const w = squash(quote).split(' ');
   for (let n = w.length; n >= Math.max(8, Math.ceil(w.length * 0.6)); n--) for (let i = 0; i + n <= w.length; i++) { const q = literal(passage, w.slice(i, i + n).join(' ')); if (q) return q; }
   return null;
+}
+// A quote shortened with dots. At least two of its pieces must really be on the page. Returns the page's own whole sentence that holds one of
+// them and best fits what the finding is about, so the shortened wording is never shown.
+export function shortened(texts, quote, about, names) {
+  const bits = squash(quote).split(/\s*(?:\.{3,}|…|\[\s*(?:\.{3}|…)\s*\])\s*/).filter((b) => b.split(' ').length > 2);
+  const real = bits.length > 1 ? bits.map((b) => texts.map((t) => literal(t, b)).find(Boolean)).filter(Boolean) : [];
+  if (real.length < 2) return null;
+  let best = null, top = -1;
+  for (const t of texts) for (const s of squash(t).split(/(?<=[.!?]["”’]?)\s+/)) {
+    const len = s.split(' ').length, { n } = overlap(about, s, names);
+    if (len >= 8 && len <= 48 && n > top && real.some((b) => s.includes(b) || b.includes(s))) { top = n; best = s; }
+  }
+  return best;
 }
 // Plain hyphens and spaces, and no dashes used as punctuation
 export const plainLine = (s) => squash(String(s ?? '').replace(/[\u2010\u2011]/g, '-').replace(/\s+[–—]\s+/g, ', ').replace(/(\p{L})'(\p{L})/gu, '$1’$2'));

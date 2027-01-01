@@ -2,7 +2,7 @@
 import { search, extract, think, ServiceError } from './providers.js';
 import { PLAN, JUDGE, WRITE, CHECK, ANSWER } from './prompts.js';
 import { criteria, tier, TIER } from './fit.js';
-import { overlap, bestLine, longest, plainLine, clip, squash, fold, keywords, sameStory, sameTitle, hasName, samePerson, steering, plainText, passages, rank, literal, findDate, showDate, strayNumbers, spoken } from './text.js';
+import { overlap, bestLine, longest, shortened, plainLine, clip, squash, fold, keywords, sameStory, sameTitle, hasName, samePerson, steering, plainText, passages, rank, pickLines, literal, findDate, showDate, strayNumbers, spoken } from './text.js';
 
 const MAX_CREDITS = 5, MAX_READ = 5;
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -208,7 +208,7 @@ async function judge(env, r, pool) {
   const live = Object.values(r.sources).filter((s) => s.state === 'read' && pool[s.id]?.length);
   const per = live.length > 4 ? 4 : 5;
   for (const s of live) {
-    const top = rank(pool[s.id], { ...r.p, terms: r.terms }, per);
+    const top = pickLines(pool[s.id], { ...r.p, terms: r.terms }, per);
     sources.push({ id: s.id, publisher: s.pub, title: clip(s.title, 140), date: s.day || 'unknown', about_prospect: hasName(s.title, r.p.name), passages: Object.fromEntries(top.map(({ t, i }) => { const k = `${s.id}.${i + 1}`; index[k] = { s: s.id, t }; return [k, clip(t, 440)]; })) });
   }
   const { name, company, title, domain, offer } = r.p;
@@ -253,8 +253,10 @@ async function judge(env, r, pool) {
     const s0 = f.passage.split('.')[0], near = [f.passage, ...Object.keys(index).filter((k) => index[k].s === s0 && k !== f.passage)].filter((k) => index[k]);
     const at = near.find((k) => literal(text(k), f.quote)) || near.find((k) => longest(text(k), f.quote));
     if (at) f.passage = at;
-    const s = where(f.passage);
+    const s = where(f.passage) || index[near[0]]?.s;
     let q = s && (literal(text(at), f.quote) || longest(text(at), f.quote));
+    // The model often shortens a quote with dots. Use the page's own whole sentence instead, if the pieces are really there.
+    if (!q && near.length) q = shortened(near.map(text), f.quote, `${f.fact} ${f.offer_why}`, `${company} ${name}`);
     // The quote has to be about the same thing as the summary, not just from the same page
     const names = `${company} ${name}`;
     if (q && f.kind === 'signal' && !overlap(f.fact, q, names).ok) q = bestLine(near.map(text), f.fact, names) || q;

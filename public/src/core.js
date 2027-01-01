@@ -107,6 +107,7 @@ const fresh = (keep = {}) => ({
   how: 'khilan',
   fs: null, // step opened in the flow diagram
   paused: 0, // opening drawing
+  wide: 0, // side panel takes about half the width
   nf: '', // What's next: show only parts with this status
   queue: [], // prospects waiting their turn
   im: null, // the file being imported
@@ -636,6 +637,7 @@ const replace = (form, ex = null) => {
   Object.assign(S, { form, ex, from: null, err: {}, fail: null, key: null });
 };
 const ACT = {
+  wide: () => { S.wide = S.wide ? 0 : 1; },
   pause: () => {
     S.paused = S.paused ? 0 : 1;
     animate(S.paused ? null : 'intro');

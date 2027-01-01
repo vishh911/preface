@@ -105,3 +105,23 @@ test('the third search is skipped only when nothing depends on it', () => {
   assert.equal(enough(r([], s(), s({ title: 'Jo Lee | CTO | Acme' }))), false);
   assert.equal(enough(r([{ k: 'must', t: 'x' }], s(), s())), false);
 });
+
+test('a page’s passage about the offer is not pushed out by passages that only name the person', () => {
+  const bios = Array.from({ length: 6 }, (_, i) => `Jo Lee is Head of Supply at Acme and speaks about the future of supply teams, part ${i}.`);
+  const hit = 'We began with the stores, where the new system watches the cold chain from depot to door.';
+  const got = t.pickLines([...bios, hit], { name: 'Jo Lee', title: 'Head of Supply', company: 'Acme', offer: 'We keep food chilled on lorries', terms: ['cold chain'] }, 4);
+  assert.equal(got.length, 4);
+  assert.ok(got.some((x) => x.t === hit));
+});
+test('a quote shortened with dots is replaced by the page’s own sentence', () => {
+  const page = 'We like trying things. Last spring we moved the whole depot to automatic chilled storage, so the night team checks alarms rather than doors. It went well.';
+  const quote = 'we moved the whole depot ... chilled storage ... checks alarms rather than doors';
+  assert.equal(t.longest(page, quote), null);
+  assert.ok(t.shortened([page], quote, 'Acme automated its chilled storage', 'Acme Jo Lee').startsWith('Last spring we moved the whole depot'));
+  assert.equal(t.shortened([page], 'we moved the whole depot ... and saved nine million pounds', 'Acme chilled storage', 'Acme Jo Lee'), null);
+  assert.equal(t.shortened([page], 'the night team opened forty stores', 'Acme stores', 'Acme Jo Lee'), null);
+});
+test('the tier reason adds up, and exclusions are counted on their own', () => {
+  const c = (k, state) => ({ id: k + state, k, t: 'x', state });
+  assert.equal(fit.tier([c('must', 'supported'), c('must', 'uncertain'), c('prefer', 'supported'), c('exclude', 'uncertain')], 0).why, '2 of 3 criteria supported, 1 not confirmed. 1 exclusion still to check');
+});
