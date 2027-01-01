@@ -37,12 +37,12 @@ async function call(service, url, key, body, ms) {
 
 // Sites behind a login, or that resell personal data, are never used as evidence
 const SKIP = ['linkedin.com', 'facebook.com', 'instagram.com', 'x.com', 'twitter.com', 'tiktok.com', 'zoominfo.com', 'rocketreach.co', 'apollo.io', 'signalhire.com', 'contactout.com', 'lusha.com'];
-export async function search(env, query) {
+export async function search(env, query, recent) {
   const r = await call('Tavily', base(env, 'TAVILY_BASE', 'https://api.tavily.com') + '/search', env.TAVILY_API_KEY, {
-    query, search_depth: 'basic', auto_parameters: false, max_results: 4, include_answer: false, include_raw_content: false, exclude_domains: SKIP, include_usage: true,
+    query, search_depth: 'basic', auto_parameters: false, max_results: 4, include_answer: false, include_raw_content: false, exclude_domains: SKIP, ...(recent ? { time_range: 'year' } : {}), include_usage: true,
   }, 15000);
   if (!Array.isArray(r.results)) throw new ServiceError('Tavily', 'malformed');
-  return r.results.slice(0, 4).map((x) => ({ url: canonical(x.url), title: String(x.title || '').slice(0, 300), content: String(x.content || '').slice(0, 1200), score: +x.score || 0, date: x.published_date })).filter((x) => x.url && !SKIP.some((d) => new URL(x.url).hostname.endsWith(d)));
+  return r.results.slice(0, 4).map((x) => ({ url: canonical(x.url), title: String(x.title || '').slice(0, 300), content: String(x.content || '').slice(0, 1200), score: +x.score || 0, date: isNaN(Date.parse(x.published_date)) ? null : x.published_date })).filter((x) => x.url && !SKIP.some((d) => new URL(x.url).hostname.endsWith(d)));
 }
 export async function extract(env, urls) {
   const r = await call('Tavily', base(env, 'TAVILY_BASE', 'https://api.tavily.com') + '/extract', env.TAVILY_API_KEY, {

@@ -115,6 +115,15 @@ export function literal(passage, quote) {
   return at < 0 ? null : p.slice(map[at], map[at + q.length - 1] + 1);
 }
 
+// A model sometimes trims or joins a quote. Keep the longest run that is really on the page, if it is most of what was quoted.
+export function longest(passage, quote) {
+  const w = squash(quote).split(' ');
+  for (let n = w.length; n >= Math.max(8, Math.ceil(w.length * 0.6)); n--) for (let i = 0; i + n <= w.length; i++) { const q = literal(passage, w.slice(i, i + n).join(' ')); if (q) return q; }
+  return null;
+}
+// Plain hyphens and spaces, and no dashes used as punctuation
+export const plainLine = (s) => squash(String(s ?? '').replace(/[\u2010\u2011]/g, '-').replace(/\s+[–—]\s+/g, ', '));
+
 const MON = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ');
 const mk = (y, m, d) => (y > 1999 && m > 0 && m < 13 && d > 0 && d < 32 ? `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}` : null);
 export function findDate(text, url, now = Date.now()) {
@@ -134,4 +143,10 @@ export const showDate = (d, long) => (d ? new Date(d + 'T12:00:00Z').toLocaleDat
 export const strayNumbers = (claim, evidence) => {
   const have = new Set((fold(evidence).match(/\d[\d.,]*/g) || []).map((n) => n.replace(/[.,]+$|,/g, '')));
   return (fold(claim).match(/\d[\d.,]*/g) || []).map((n) => n.replace(/[.,]+$|,/g, '')).filter((n) => !have.has(n));
+};
+// True only when the quote sits inside quotation marks on the page
+export const spoken = (passage, quote) => {
+  const p = squash(passage), at = p.indexOf(quote), before = p.slice(0, at);
+  if (at < 0) return false;
+  return before.lastIndexOf('“') > before.lastIndexOf('”') || (before.match(/"/g) || []).length % 2 === 1;
 };

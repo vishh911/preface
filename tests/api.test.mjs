@@ -180,7 +180,8 @@ test('privacy and abuse', all, async (t) => {
     assert.equal((await v('POST', `/${r.id}/stop`)).run.status, 'stopped');
     assert.equal((await v('POST', `/${r.id}/advance`)).run.status, 'stopped');
     await v('POST', `/${r.id}/retry`);
-    assert.equal((await v.go(r.id)).status, 'review');
+    const d = await v.go(r.id);
+    assert.equal(d.status, 'review', JSON.stringify(d.stop));
   });
   await t.test('bad input and other sites are refused', async () => {
     const v = visitor();

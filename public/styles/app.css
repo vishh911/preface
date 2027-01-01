@@ -1236,14 +1236,6 @@
 }
 
 /* Real names, companies and titles can be any length */
-.pA .nv.cur {
-  max-width: 24ch;
-  display: block;
-  line-height: 60px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .pA :is(.sum, .stop, .insp, .dl, .hi, .of, .oc, .who) :is(h1, h2, h3, p, dd, dt, li, cite, blockquote, small),
 .pA .cl-b,
 .pA td {
@@ -1261,4 +1253,21 @@
 .b[aria-disabled='true'] {
   opacity: 0.6;
   cursor: progress;
+}
+.pA .hb {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.iso .sl .cl-b {
+  white-space: nowrap;
+}
+@media (max-width: 340px) {
+  .iso .sl .cl-b {
+    max-width: 96px;
+    overflow: hidden;
+    text-overflow: clip;
+  }
+}
+.seatl .cl-b.on small {
+  color: var(--ac2);
 }

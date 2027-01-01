@@ -75,8 +75,9 @@ const server = createServer(async (req, res) => {
     const two = x.finding.fact.includes('only when');
     return ok({ subject: two ? 'When Juno should act' : 'Order cancellations in Juno', opening: two ? 'I read your comment that Juno should act only when the request is clear.' : 'I saw that customers can ask Juno to cancel an order.', idea: 'One pair I’d test is “Can I cancel this?” and “Cancel this.” Only the second asks Juno to act.' + (co.startsWith('Overclaim') ? ' Your team struggles with this.' : ''), ask: 'We test how assistants handle requests like these before release. Would three more examples be useful?' });
   }
-  const good = { verdict: 'supported', problem: '', fix: '' }, r = { subject: good, opening: good, idea: good, ask: good };
-  if (x.email.idea.includes('struggles')) r.idea = { verdict: 'unsupported', problem: 'Your team struggles', fix: 'One pair I’d test is “Can I cancel this?” and “Cancel this.”' };
-  return ok(r);
+  const problems = x.email.idea.includes('struggles') ? [{ line: 'idea', words: 'Your team struggles', reason: 'claims_problem', fix: 'One pair I’d test is “Can I cancel this?” and “Cancel this.”' }] : [];
+  // A complaint about words that aren't in the line must be ignored
+  if (co.startsWith('Twofit')) problems.push({ line: 'opening', words: 'words that are not there', reason: 'new_fact', fix: 'Wrongly replaced.' });
+  return ok({ problems });
 });
 server.listen(+process.env.PORT || 8799, '127.0.0.1', () => console.log('stand-in ready'));

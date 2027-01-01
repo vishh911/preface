@@ -30,9 +30,8 @@ function iso(r, opt = {}) {
     oO = oOn(r) && hp >= 5,
     W = tight ? 406 : 480;
   const loc = (s) => {
-    const fs = ofSrc(r, s),
-      p = fs.some((f) => f.p[0]),
-      o = fs.some((f) => f.o[0]);
+    const p = fitsP(r, s),
+      o = fitsO(r, s);
     return !seat ? 'mid' : s === cs ? 'seat' : p ? 'left' : o ? 'right' : 'far';
   };
   const cnt = { left: 0, right: 0, far: 0 };
@@ -57,9 +56,8 @@ function iso(r, opt = {}) {
   });
   const sheet = (s) => {
     const q = pos[s],
-      fs = ofSrc(r, s),
-      p = fs.some((f) => f.p[0]),
-      o = fs.some((f) => f.o[0]),
+      p = fitsP(r, s),
+      o = fitsO(r, s),
       rd = q.st === 'read' || q.st === 'reading';
     const hole = (x, y, on, yes, c) =>
       `<ellipse class="ho ${c} ${!on ? 'un' : yes ? 'y' : 'n'}" cx="${iX(x, y)}" cy="${iY(x, y)}" rx="12" ry="7"/>`;
@@ -90,7 +88,7 @@ function iso(r, opt = {}) {
     grid += `M${pt(v, -372, -6)}L${pt(v, 372, -6)}M${pt(-372, v, -6)}L${pt(372, v, -6)}`;
   }
   const lab = (s, sub) =>
-    `<button type="button" class="cl-b${hp < 9 || fp < 99 ? ' off' : ''}${S.src === s ? ' on' : ''}" data-k="lb-${s}" data-act="src" data-v="${s}" data-fk="src:${s}" aria-pressed="${S.src === s}">${esc(tight ? r.sources[s].tiny || clip(r.sources[s].label, 20) : r.sources[s].label)}${sub ? `<small>${sub}</small>` : ''}</button>`;
+    `<button type="button" class="cl-b${hp < 9 || fp < 99 ? ' off' : ''}${S.src === s ? ' on' : ''}" data-k="lb-${s}" data-act="src" data-v="${s}" data-fk="src:${s}" aria-pressed="${S.src === s}" title="${esc(r.sources[s].title || r.sources[s].label)}">${esc(tight ? r.sources[s].tiny || clip(r.sources[s].label, seat ? 18 : innerWidth < 340 ? 12 : 15) : clip(r.sources[s].label, r.id === 'example' ? 40 : 18))}${sub ? `<small>${sub}</small>` : ''}</button>`;
   const sub = (s) =>
     ({ found: rep(r, s) ? 'Found twice, counted once' : 'Found', reading: 'Reading now', read: 'Read', bad: 'Didn’t load' })[pos[s].st];
   const grp = (l, cap) => {

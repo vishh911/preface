@@ -131,6 +131,9 @@ const live = (r) => r.status === 'running';
 const passed = (r, g) => (r.id === 'example' ? r.status === 'review' || g < 5 : r.events.some((e) => e.g === g) && r.pending?.g !== g);
 const fnd = (r, id) => r.findings.find((f) => f.id === id);
 const ofSrc = (r, s) => r.findings.filter((f) => f.s === s);
+/* Which of the two tests a page passes. A page that only names the person still connects to them */
+const fitsP = (r, s) => (ofSrc(r, s).length ? ofSrc(r, s).some((f) => f.p[0]) : !!r.sources[s].named),
+  fitsO = (r, s) => ofSrc(r, s).some((f) => f.o[0]);
 const srcOf = (r, f) => r.sources[f.s];
 /* what is known about a source now: none, found, reading, read, bad */
 const sst = (r, s) => {
@@ -328,7 +331,10 @@ const go = () =>
 const unk = () =>
   S.fail ? `<div class="warn" data-k="unk" role="alert"><p>${esc(S.fail.message)}</p>${S.fail.id ? `<div class="row">${b('openrun', 'Open that research', 'sec', S.fail.id)}</div>` : ''}</div>` : '';
 const filled = () => Object.values(S.form).some((v) => v.trim());
-const formBar = () => (S.before ? `<p class="bk">Your previous details were replaced. ${b('unload', 'Undo', 'txt')}</p>` : filled() ? `<p class="bk">${b('wipe', 'Clear form', 'txt')}</p>` : '');
+const formBar = () =>
+  S.before || filled()
+    ? `<p class="bk">${S.before ? `Your previous details were replaced. ${b('unload', 'Undo', 'txt')} ` : ''}${filled() ? b('wipe', 'Clear form', 'txt') : ''}</p>`
+    : '';
 const exs = () =>
   `<div class="exs"><span class="lab">Load an example</span>${EX.map(([id, n, t]) => b('load', `${n}<small>${t}</small>`, 'ex' + (storyOf(S.form) === id ? ' on' : ''), id, `aria-pressed="${storyOf(S.form) === id}"`)).join('')}</div>`;
 
@@ -538,7 +544,10 @@ function edit(r, n) {
           e = oe >= c.e ? n.length - q : c.e + dx;
         c.s = s;
         c.e = Math.max(s, e);
-        if (!n.slice(c.s, c.e).trim()) c.gone = 1;
+        if (!n.slice(c.s, c.e).trim()) {
+          c.gone = 1;
+          c.ok = 0;
+        }
       }
     }
     const i = !c.gone && n.slice(c.s, c.e) === c.x ? c.s : n.indexOf(c.x);
@@ -571,7 +580,8 @@ function dropSample() {
   if (!co && !who) return;
   if (S.form.title === x.title) S.form.title = '';
   if (co && S.form.domain === x.domain) S.form.domain = '';
-  S.ex = null;
+  // Keep watching until both have changed, because people edit one field at a time
+  if (co && who) S.ex = null;
 }
 const clear = () => Object.assign(S, { open: null, src: null, stage: null, editing: 0, note: '', msg: '', copy: '', whoErr: '', ask: 0 });
 function show(r) {

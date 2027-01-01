@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { bio } from '../worker/pipeline.js';
 import assert from 'node:assert/strict';
 import * as t from '../worker/text.js';
 test('addresses: IDs stay, tracking goes, unsafe ones are refused', () => {
@@ -24,6 +25,10 @@ test('quotes must be on the page, and come back in the page’s own characters',
   assert.equal(t.literal(p, '“…simply ask RAY to do it - on WhatsApp”'), 'simply ask RAY to do it – on WhatsApp');
   assert.equal(t.literal(p, 'ask RAY to refund it on WhatsApp'), null);
   assert.equal(t.literal(p, 'ask RAY'), null);
+  const two = 'Starting today, shops can ask Juno to cancel an order in one message. Dana said so.';
+  assert.equal(t.longest(two, 'Today shops can ask Juno to cancel an order in one message'), 'shops can ask Juno to cancel an order in one message');
+  assert.equal(t.longest(two, 'shops can ask Juno to refund every order without any message at all'), null);
+  assert.equal(t.plainLine('two\u2011month plan — soon'), 'two-month plan, soon');
   assert.equal(t.literal('Ünïted ﬁnance team in Köln said so', 'finance team in Koln'), 'ﬁnance team in Köln');
 });
 test('numbers in a claim must be in the evidence', () => {
@@ -47,7 +52,18 @@ test('a name stays beside its job title', () => {
   assert.match(p[0], /Dana Reyes\nChief Product Officer/);
   assert.ok(!p.join().includes('http'));
 });
+test('biographies and appointments are told apart from interviews', () => {
+  const n = 'Jo Lee';
+  for (const t of ['Jo Lee | CTO | Acme', 'Jo Lee @ Acme', 'Acme elevates Jo Lee to CPO', 'Jo Lee: Acme co-founder and story', 'Jo Lee · Site']) assert.ok(bio(t, n), t);
+  for (const t of ['‘Behaviour shift has to happen first’: Jo Lee, Co-founder, Acme', 'Why AI is the future of service with Jo Lee, Chief AI Officer', 'Acme launches Juno']) assert.ok(!bio(t, n), t);
+});
 test('the same story on two sites counts once', () => {
   assert.ok(t.sameStory('Acme launches Juno shopping assistant for stores', 'Acme launches Juno, a shopping assistant for stores'));
   assert.ok(!t.sameStory('Acme launches Juno shopping assistant', 'Acme opens new Leeds returns office'));
+});
+test('words are credited to a person only inside quotation marks', () => {
+  const p = 'Customers can cancel orders. “Act only when it is clear,” said Dana. The desk opened.';
+  assert.ok(t.spoken(p, 'Act only when it is clear'));
+  assert.ok(!t.spoken(p, 'Customers can cancel orders'));
+  assert.ok(!t.spoken(p, 'The desk opened'));
 });

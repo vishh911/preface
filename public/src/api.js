@@ -28,6 +28,8 @@ async function drive(id) {
   driving.add(id);
   try {
     while (S.runs.find((r) => r.id === id && live(r))) {
+      // Stop is waiting for the current stage, so don't begin another
+      if (S.work === id) { await pause(200); continue; }
       const x = await api('POST', `/${id}/advance`);
       const was = S.runs.find((r) => r.id === id);
       if (!was) return;
@@ -73,17 +75,18 @@ async function ask(verb, done) {
   render();
   let x;
   // A stage may be finishing. Wait for it, then apply the change.
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 80; i++) {
     x = await api('POST', `/${r.id}/${verb}`);
     if (!x.wait || x.error) break;
-    await pause(1500);
+    await pause(500);
   }
   S.work = null;
   if (x.error) S.msg = x.error.message;
   else {
     const n = merge(x.run);
     if (S.cur === n.id) Object.assign(S, { stage: null, src: null, tab: n.status === 'review' ? 'draft' : 'research' });
-    say(done);
+    // The last stage can finish before a stop reaches it
+    say(verb === 'stop' && n.status !== 'stopped' ? 'Research had already finished.' : done);
     drive(n.id);
   }
   render();
