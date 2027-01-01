@@ -41,7 +41,7 @@ async function take(env, scope, limit, expires, n = 1) {
 const give = (env, scope, n = 1) => env.DB.prepare('UPDATE usage SET n = MAX(0, n - ?2) WHERE scope = ?1').bind(scope, n).run();
 
 const row = (env, sid, id) => env.DB.prepare('SELECT * FROM runs WHERE id = ?1 AND sid = ?2 AND expires > ?3').bind(id, sid, Date.now()).first();
-const shown = (r, ver, busy) => { const { p0, crit, site: site_, phase, qi, queries, terms, parts, n, lost, gap, best, ...o } = r; return { ...o, site: site_ || '', ver, busy: busy ? 1 : 0 }; };
+const shown = (r, ver, busy) => { const { p0, crit, site: site_, phase, qi, queries, terms, parts, n, lost, gap, best, more, ...o } = r; return { ...o, site: site_ || '', ver, busy: busy ? 1 : 0 }; };
 const save = (env, x, r, pool) => env.DB.prepare('UPDATE runs SET data = ?1, pool = COALESCE(?2, pool), status = ?3, ver = ver + 1, lock = NULL WHERE id = ?4 AND (lock = ?5 OR (?5 IS NULL AND lock IS NULL AND ver = ?6)) RETURNING ver').bind(JSON.stringify(r), pool ? JSON.stringify(pool) : null, r.status, x.id, x.token ?? null, x.ver).first();
 async function claim(env, sid, id) {
   const token = rid(), now = Date.now();

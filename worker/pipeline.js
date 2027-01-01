@@ -53,9 +53,11 @@ async function plan(env, r) {
   const tidy = (q) => clip(String(q).replace(/["“”]/g, ''), 110).replace('…', '');
   // A query must name the company, and must not carry the pitch to a search engine
   const good = (q) => fold(q).includes(fold(company).split(' ')[0]) && !fold(q).includes(fold(offer).slice(0, 40)) && !(r.p.rules || []).some((x) => (x.k === 'note' || x.t.length > 30) && fold(q).includes(fold(x.t)));
-  const role = tidy(o.role_query), work = tidy(o.work_query), sell = tidy(o.offer_query);
-  const kw = keywords(offer).slice(0, 3).join(' ');
+  // A query that only uses the company's short form, such as HPE, is kept with the full name added
+  const named = (q) => (q && !fold(q).includes(fold(company).split(' ')[0]) ? clip(`${company} ${q}`, 110).replace('…', '') : q);
+  const role = named(tidy(o.role_query)), work = named(tidy(o.work_query)), sell = named(tidy(o.offer_query));
   r.terms = o.terms.map((t) => clip(t, 30)).slice(0, 8);
+  const kw = r.terms.slice(0, 2).join(' ') || keywords(offer).slice(0, 3).join(' ');
   r.looking = clip(o.looking_for, 140);
   // The third search must be about the offer's own subject
   const topic = new Set([...keywords(offer), ...keywords(r.terms.join(' '))]);
@@ -198,6 +200,13 @@ async function read(env, r, pool) {
     r.events = r.events.filter((e) => e.g !== 3);
     r.use.credits--;
     throw new ServiceError('Tavily', 'unreadable');
+  }
+  // When several pages won't load, the next best ones are opened once, if the run can still afford it
+  const gone = Object.values(r.sources).filter((x) => x.state === 'bad').length, next = Object.values(r.sources).filter((x) => x.state === 'skip' && x.score > 0.5).sort((a, b) => b.score - a.score).slice(0, gone);
+  if (gone > 1 && next.length && !r.more && r.use.credits < MAX_CREDITS) {
+    r.more = 1;
+    for (const x of next) { x.state = 'open'; delete x.note; }
+    return;
   }
   r.phase = 'judge';
 }
