@@ -1,6 +1,7 @@
 // One research run, one stage per request. Each stage reads the saved run, does one job, and returns the changed run.
 import { search, extract, think, ServiceError } from './providers.js';
 import { PLAN, JUDGE, WRITE, CHECK } from './prompts.js';
+import { criteria, tier, TIER } from './fit.js';
 import { overlap, bestLine, longest, plainLine, clip, squash, fold, keywords, sameStory, sameTitle, hasName, samePerson, steering, plainText, passages, rank, literal, findDate, showDate, strayNumbers, spoken } from './text.js';
 
 const MAX_CREDITS = 5, MAX_READ = 5;
@@ -41,11 +42,12 @@ const spend = (r, n) => {
 
 /* ---- Plan ---- */
 async function plan(env, r) {
-  const { name, company, title, domain, offer } = r.p;
-  const o = await ask(env, r, PLAN, { today: today(), prospect: { name, company, title, domain }, offer });
+  const { name, company, title, domain, offer } = r.p, own = (r.p.rules || []).filter((x) => x.k !== 'note');
+  const o = await ask(env, r, PLAN, { today: today(), prospect: { name, company, title, domain }, offer, targeting: own.length ? own.map((x) => ({ type: x.k, text: x.t })) : 'none given' });
+  r.crit = criteria(r.p, o.assumed);
   const tidy = (q) => clip(String(q).replace(/["“”]/g, ''), 110).replace('…', '');
   // A query must name the company, and must not carry the pitch to a search engine
-  const good = (q) => fold(q).includes(fold(company).split(' ')[0]) && !fold(q).includes(fold(offer).slice(0, 40));
+  const good = (q) => fold(q).includes(fold(company).split(' ')[0]) && !fold(q).includes(fold(offer).slice(0, 40)) && !(r.p.rules || []).some((x) => (x.k === 'note' || x.t.length > 30) && fold(q).includes(fold(x.t)));
   const role = tidy(o.role_query), work = tidy(o.work_query), sell = tidy(o.offer_query);
   const kw = keywords(offer).slice(0, 3).join(' ');
   r.terms = o.terms.map((t) => clip(t, 30)).slice(0, 8);
@@ -55,11 +57,11 @@ async function plan(env, r) {
   const all = [
     { q: hasName(role, name) && good(role) ? role : `${name} ${company} ${title}`.trim(), now: `${name}’s role`, why: 'Confirm who they are and what they do now' },
     { q: good(work) ? work : `${company} ${title} ${name} news`, now: 'news linked to their work', recent: 1, why: 'Find a recent event connected to them' },
-    { q: good(sell) && keywords(sell).some((w) => topic.has(w)) ? sell : `${company} ${kw}`, now: 'a link to what you sell', why: 'Look for anything connected to your offer' },
+    { q: good(sell) && keywords(sell).some((w) => topic.has(w)) ? sell : `${company} ${kw}`, now: own.length ? 'a link to what you sell and your criteria' : 'a link to what you sell', why: own.length ? 'Check the company against your offer and targeting' : 'Look for anything connected to your offer' },
   ];
-  r.queries = r.from ? [all[2]] : all.filter((x, i) => all.findIndex((y) => fold(y.q) === fold(x.q)) === i);
+  r.queries = r.from?.account ? all.slice(0, 2) : r.from ? [all[2]] : all.filter((x, i) => all.findIndex((y) => fold(y.q) === fold(x.q)) === i);
   r.events.push({ g: 0, what: `${name} and what you sell`, why: 'Decide what would count as a good reason', out: r.looking });
-  if (r.from) r.events.push({ g: 1, what: 'Saved sources', why: 'The prospect hasn’t changed, so earlier pages still count', out: `${plural(Object.keys(r.sources).length, 'page')} reused from your research on ${r.from.time}` });
+  if (r.from) r.events.push({ g: 1, what: 'Saved sources', why: r.from.account ? 'You already researched this company. The person is checked from scratch' : 'The prospect hasn’t changed, so earlier pages still count', out: `${plural(Object.keys(r.sources).length, 'page')} reused from your research on ${r.from.time}` });
   r.events.push({ g: 1, what: 'Searches to run', why: 'Cover the person’s role, recent news and your offer', out: `${r.queries.length} ${r.queries.length === 1 ? 'search' : 'searches'} planned`, list: r.queries.map((x) => x.q) });
   r.phase = 'search';
 }
@@ -69,6 +71,8 @@ const pubOf = (url, company) => {
   const h = new URL(url).hostname;
   return h.replace(/\.(com|co|org|net|io|in|ai)(\.\w\w)?$/, '').includes(slug(company)) ? company : h;
 };
+// razorpay.com from engineering.razorpay.com, acme.co.in from www.acme.co.in
+export const base2 = (h) => h.replace(/^www\./, '').split('.').slice(/\.(co|com|org|net|gov|ac)\.\w\w$/.test(h) ? -3 : -2).join('.');
 // Appointment stories and biographies confirm a role and little else
 const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
 const reason = (x) => cap(clip(x, 120).replace(/\.$/, ''));
@@ -92,10 +96,10 @@ async function find(env, r) {
         same.score += 0.1;
         continue;
       }
-      const id = 's' + (Object.keys(r.sources).length + 1);
+      const id = 's' + (Math.max(0, ...Object.keys(r.sources).map((k) => +k.slice(1))) + 1);
       const title = squash(x.title.replace(/<[^>]*>?/g, ' ')).replace(/[\s|·-]+$/, '') || new URL(x.url).hostname;
       const d = x.date && !isNaN(Date.parse(x.date)) ? new Date(x.date).toISOString().slice(0, 10) : null;
-      r.sources[id] = { id, url: x.url, title, pub: pubOf(x.url, r.p.company), day: d, date: showDate(d), long: showDate(d, 1), label: clip(title, 26), state: 'found', score: candidate(r, x, r.qi), qi: r.qi };
+      r.sources[id] = { id, url: x.url, title, pub: pubOf(x.url, r.p.company), day: d, date: showDate(d), long: showDate(d, 1), label: clip(title, 26), state: 'found', own: hasName(x.title + ' ' + x.content, r.p.name) ? 1 : 0, hit: r.terms.filter((w) => fold(x.title + ' ' + x.content).includes(fold(w))).length, score: candidate(r, x, r.qi), qi: r.qi };
       ev.hits.push(id);
     }
     const fresh = ev.hits.length - ev.dup.length;
@@ -111,6 +115,11 @@ async function find(env, r) {
   }
   r.events.push(ev);
   r.qi++;
+  // Two searches are often enough. The third runs unless the pages found already cover the person's work and the offer, and no requirement needs checking.
+  if (r.qi === 2 && r.queries.length === 3 && enough(r)) {
+    r.queries.pop();
+    r.events.push({ g: 2, what: 'Third search not needed', why: 'Don’t spend a search that can’t change the result', out: 'The pages found already cover the person and the offer' });
+  }
   if (r.qi < r.queries.length) return;
   const all = r.events.filter((e) => e.g === 2), ids = Object.keys(r.sources);
   // No results because the service failed is not the same as no results
@@ -126,10 +135,14 @@ async function find(env, r) {
   choose(r);
   r.phase = Object.values(r.sources).some((s) => s.state === 'open') ? 'read' : 'judge';
 }
+export function enough(r) {
+  if ((r.p.rules || []).some((x) => x.k === 'must' || x.k === 'exclude')) return false;
+  return Object.values(r.sources).filter((s) => s.hit > 1 && s.own && !bio(s.title, r.p.name)).length > 1;
+}
 // Opens the strongest page from each search first, then the next best overall
 function choose(r) {
   const list = Object.values(r.sources).filter((s) => s.state === 'found').sort((a, b) => b.score - a.score);
-  const room = r.from ? 2 : MAX_READ, pick = new Set();
+  const room = r.from ? (r.from.account ? 3 : 2) : MAX_READ, pick = new Set();
   for (let i = 0; i < r.queries.length; i++) { const s = list.find((x) => x.qi === i && !pick.has(x)); if (s) pick.add(s); }
   // Appointment stories repeat each other, so two are enough to confirm a role
   const job = (s) => bio(s.title, r.p.name);
@@ -162,6 +175,7 @@ async function read(env, r, pool) {
     } else {
       good++;
       s.state = 'read';
+      s.got = today();
       s.named = hasName(text, r.p.name) ? 1 : 0;
       if (!s.day) { s.day = findDate(text, s.url); s.date = showDate(s.day); s.long = showDate(s.day, 1); }
       pool[s.id] = rank(clean, { ...r.p, terms: r.terms }, 12).map((x) => x.t);
@@ -188,7 +202,7 @@ async function judge(env, r, pool) {
     sources.push({ id: s.id, publisher: s.pub, title: clip(s.title, 140), date: s.day || 'unknown', about_prospect: hasName(s.title, r.p.name), passages: Object.fromEntries(top.map(({ t, i }) => { const k = `${s.id}.${i + 1}`; index[k] = { s: s.id, t }; return [k, clip(t, 440)]; })) });
   }
   const { name, company, title, domain, offer } = r.p;
-  const o = await ask(env, r, JUDGE, { today: today(), prospect: { name, company, entered_title: title || 'not given', domain }, offer, sources });
+  const o = await ask(env, r, JUDGE, { today: today(), prospect: { name, company, entered_title: title || 'not given', domain }, offer, target_roles: r.p.roles || 'not given', criteria: r.crit.list.map((c) => ({ id: c.id, type: { must: 'must have', exclude: 'exclusion', prefer: 'preference' }[c.k] || 'assumption', text: c.t })), sources });
   for (const l of o.labels) if (r.sources[l.source] && squash(l.label)) r.sources[l.source].label = clip(l.label, 26);
 
   const where = (k) => index[k]?.s || null, text = (k) => index[k]?.t || '';
@@ -205,6 +219,18 @@ async function judge(env, r, pool) {
   if (st === 'left_company' && !(cited && I.now_at && fold(all(where(I.passage))).includes(fold(I.now_at)) && fold(I.now_at) !== fold(company))) st = 'unclear';
   if (st === 'confirmed' && !anyPage) st = 'unclear';
   if (!title && seen && st === 'confirmed') r.p.title = now;
+
+  /* The company, against this seller's criteria. A verdict without a real passage becomes Uncertain. */
+  const list = r.crit.list.map((c) => {
+    const a = o.account.find((x) => x.rule === c.id), src = a && where(a.passage), firm = ['supported', 'contradicted'].includes(a?.state);
+    const state = firm && !src ? 'uncertain' : a?.state || 'uncertain';
+    return { ...c, state, note: a && !(firm && !src) ? cap(clip(a.note, 160)) : 'No page we read settles this', ...(firm && src ? { s: src, quote: clip(text(a.passage), 240) } : {}) };
+  });
+  r.account = { ...tier(list, r.crit.prov), prov: r.crit.prov, list };
+  const P = o.persona;
+  r.persona = { fit: st === 'confirmed' || st === 'title_differs' ? P.fit : 'unclear', known: cap(clip(P.confirmed, 200)), guess: cap(clip(P.inferred, 200)) };
+  const home = live.map((s) => new URL(s.url).hostname).find((h) => slug(h).includes(slug(company)));
+  r.site = r.p.domain || (home && st !== 'unclear' ? base2(home) : '');
 
   /* Findings. The quote must be on the page, and the link to the person must be provable. */
   let lost = 0;
@@ -236,7 +262,7 @@ async function judge(env, r, pool) {
     const stray = strayNumbers(f.fact, text(f.passage) + ' ' + src.title + ' ' + src.long);
     const fits = !loose && f.kind === 'signal' && link !== 'none' && f.offer_fits && !old && !stray.length && f.matters && f.connects;
     return {
-      id: 'f' + (n + 1), s, n, name: clip(f.name, 30), fact: clip(f.fact, 260), quote: q, link, kind: f.kind,
+      id: 'f' + (n + 1), s, n, sig: f.signal, name: clip(f.name, 30), fact: clip(f.fact, 260), quote: q, link, kind: f.kind,
       said: by && !other && hasName(text(f.passage), by) && spoken(text(f.passage), q) ? `Exact passage from ${name}, quoted by ${src.pub}` : `Exact passage from ${src.pub}`,
       st: fits ? 'fits' : f.kind === 'role' ? 'role' : 'aside',
       p: [link === 'none' ? 0 : 1, pwhy || (f.kind === 'role' ? 'Shows their job, not something recent' : link === 'none' ? `The page doesn’t connect this to ${r.greet}` : `The page connects this to ${r.greet}`)], o: [f.offer_fits ? 1 : 0, reason(f.offer_why) || (f.offer_fits ? 'This is something your offer applies to' : 'Nothing here is something your offer applies to')],
@@ -262,7 +288,10 @@ async function judge(env, r, pool) {
   compare(r);
 }
 function compare(r) {
-  const f = r.findings.find((x) => x.id === r.best);
+  const f = r.findings.find((x) => x.id === r.best), a = r.account;
+  r.events.push({ g: 5, what: 'The company, against your targeting', why: a.prov ? 'You gave no criteria, so these are assumptions from your offer' : 'Know whether this company is one you want', bad: a.tier === 3 ? 1 : 0, out: `${TIER[a.tier]}${a.prov && a.tier ? ', provisional' : ''}. ${a.why}` });
+  // A confirmed exclusion or failed must-have stops here, however good the finding is
+  if (a.block) return end(r, 'hold', { kind: 'excluded', rule: a.block });
   r.events.push({
     g: 5, what: 'Every finding, both ways', why: 'Use only a finding that connects to both', bad: f ? 0 : 1,
     out: (f ? `${f.name} chosen` : 'No finding connects to both') + (r.lost ? `. ${plural(r.lost, 'suggestion')} dropped because the wording wasn’t on the page` : ''),
@@ -281,6 +310,7 @@ export function acceptTitle(r) {
 }
 
 /* ---- Write and check ---- */
+const offerOf = (r) => [r.p.offer, ...(r.p.rules || []).filter((x) => x.k === 'note').map((x) => x.t)].join(' ');
 const evidence = (r, f) => { const s = r.sources[f.s]; return { quote: f.quote, source_title: s.title, publisher: s.pub, date: s.day || 'unknown' }; };
 // An email to Khilan must not talk about Khilan
 const third = (r, d) => ['subject', 'opening', 'idea', 'ask'].filter((k) => hasName(d[k], r.p.name) || (r.greet && new RegExp(`(^|[^\\p{L}])${r.greet.replace(/[^\p{L}\p{N} ]/gu, '.')}([^\\p{L}]|$)`, 'iu').test(d[k])));
@@ -298,18 +328,18 @@ async function compose(env, r, f) {
 }
 async function draft(env, r, f, note) {
   const { name, company, title, offer } = r.p;
-  const o = await ask(env, r, WRITE, { today: today(), prospect: { name, title, company }, offer, finding: { ...evidence(r, f), fact: f.fact, credited_to_prospect: f.link === 'quoted', why_it_matters: f.m, how_it_connects: f.c }, ...(note ? { note } : {}) });
+  const o = await ask(env, r, WRITE, { today: today(), prospect: { name, title, company }, offer: offerOf(r), finding: { ...evidence(r, f), fact: f.fact, credited_to_prospect: f.link === 'quoted', why_it_matters: f.m, how_it_connects: f.c }, ...(note ? { note } : {}) });
   return { subject: clip(plainLine(o.subject), 90).replace(/[.!]$/, ''), opening: plainLine(o.opening), idea: plainLine(o.idea), ask: plainLine(o.ask) };
 }
 const PRONOUN = /\b(he|she|him|his|her|hers)\b/i;
 /* Checks wording twice: fixed rules for numbers and pronouns, and a second model that did not write the email. A disputed line is narrowed, checked again, then replaced with the source's own words or removed. */
 async function verify(env, r, f, d) {
-  const ev = { ...evidence(r, f), finding: f.fact }, base = [ev.quote, ev.source_title, r.sources[f.s].long, r.p.offer, r.p.title, r.p.company].join(' ');
+  const ev = { ...evidence(r, f), finding: f.fact }, base = [ev.quote, ev.source_title, r.sources[f.s].long, offerOf(r), r.p.title, r.p.company].join(' ');
   const safe = { subject: f.name, opening: `I saw this from ${ev.publisher}: “${f.quote}”`, idea: '', ask: 'Would it be useful to talk about this?' };
   const rule = (k, v) => PRONOUN.test(v) || third(r, { [k]: v }).length > 0 || (k !== 'idea' && strayNumbers(v, base).length > 0);
   const changed = new Set();
   for (let round = 0; round < 2; round++) {
-    const o = await ask(env, r, CHECK, { evidence: ev, prospect: { name: r.p.name, title: r.p.title, company: r.p.company }, offer: r.p.offer, email: d });
+    const o = await ask(env, r, CHECK, { evidence: ev, prospect: { name: r.p.name, title: r.p.title, company: r.p.company }, offer: offerOf(r), email: d });
     const bad = new Map();
     for (const k of Object.keys(safe)) if (d[k] && rule(k, d[k])) bad.set(k, '');
     // A complaint counts only if it points at words that are really in the line

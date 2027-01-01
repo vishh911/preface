@@ -49,14 +49,14 @@ const server = createServer(async (req, res) => {
   calls[kind]++;
   companies[co] = 1;
   const n = nth(co + kind), ok = (o) => send(200, { choices: [{ finish_reason: 'stop', message: { content: typeof o === 'string' ? o : JSON.stringify(o) } }], usage: { total_tokens: 1000 } });
-  if (kind === 'plan') return ok({ looking_for: 'Looking for an assistant that acts on what people ask', role_query: `${name} ${co} leadership`, work_query: `${co} ${name} product launch`, offer_query: co.startsWith('Leaky') ? `${co} ${x.offer}` : `${co} AI assistant`, terms: ['assistant', 'requests', 'launch', 'ask'] });
+  if (kind === 'plan') return ok({ looking_for: 'Looking for an assistant that acts on what people ask', role_query: `${name} ${co} leadership`, work_query: `${co} ${name} product launch`, offer_query: co.startsWith('Leaky') ? `${co} ${x.offer}` : `${co} AI assistant`, assumed: x.targeting === 'none given' ? ['Runs a shopping assistant', 'Sells online'] : [], terms: ['assistant', 'requests', 'launch', 'ask'] });
   if (kind === 'judgement') {
     if (co.startsWith('Busy') && n === 1) return send(429, { error: { message: 'slow down' } }, { 'retry-after': '3' });
     if (co.startsWith('Dailycap')) return send(429, { error: { message: 'daily' } }, { 'retry-after': '4000' });
     if (co.startsWith('Garbled') && n <= 2) return ok('{"identity": ');
     const at = (w) => { for (const s of x.sources) for (const [k, t] of Object.entries(s.passages)) if (t.includes(w)) return k; return ''; };
     const dock = /dock|payroll/i.test(x.offer), T = at('Dana Reyes\nChief') || at('Dana Reyes Chief Product Officer') || at('Dana Reyes');
-    const title = x.prospect.entered_title, F = (o) => ({ kind: 'signal', said_by: '', person_link: 'none', person_why: '', offer_fits: false, offer_why: dock ? 'Covers shopping requests, not loading docks' : '', matters: '', connects: '', verdict: 'Set aside.', ...o });
+    const title = x.prospect.entered_title, F = (o) => ({ kind: 'signal', signal: 'launch', said_by: '', person_link: 'none', person_why: '', offer_fits: false, offer_why: dock ? 'Covers shopping requests, not loading docks' : '', matters: '', connects: '', verdict: 'Set aside.', ...o });
     const known = name === 'Dana Reyes';
     const list = [
       F({ passage: at('cancel an order'), quote: QUOTE, name: 'Order changes', fact: `${co} customers can ask Juno to cancel an order.`, said_by: 'Dana Reyes', person_link: 'quoted', person_why: 'Dana is quoted in this launch', offer_fits: !dock, offer_why: dock ? 'Covers shopping requests, not loading docks' : 'Juno acts on what people ask, which is what you test', matters: dock ? '' : 'Dana says Juno should act only when a request is clear.', connects: dock ? '' : 'You test ambiguous requests. Juno acts on what customers type.', verdict: 'A direct quote about an assistant that acts.' }),
@@ -68,7 +68,10 @@ const server = createServer(async (req, res) => {
     if (co.startsWith('Invented')) { list[0].quote = 'Juno has reduced cancellations by forty percent this year'; list[1].passage = 's9.9'; }
     const chosen = dock || co.startsWith('Invented') ? -1 : co.startsWith('Wrongpick') ? 1 : 0;
     const clash = title !== 'not given' && !/chief product|cpo/i.test(title);
-    return ok({ identity: { status: !known ? 'unclear' : clash ? 'title_differs' : 'confirmed', current_title: 'Chief Product Officer', passage: T, entered_passage: clash ? at('previously Head') : '', now_at: '', note: known ? 'The leadership page lists Dana as Chief Product Officer.' : `No page names ${name} at ${co}.`, greet: name.split(' ')[0] }, findings: list, chosen, chosen_why: chosen < 0 ? '' : 'Chosen because Dana is quoted about it.', gap: dock ? 'The sources cover a shopping assistant. None of them mentions loading docks.' : '', labels: x.sources.map((s) => ({ source: s.id, label: s.title.includes('Juno') ? 'Juno launch' : s.title.includes('Leadership') ? 'Leadership page' : s.title.includes('returns') ? 'Returns desk' : s.title.includes('names') ? 'Promotion' : 'Newsroom' })) });
+    // Rule wording picks the verdict. "made up" cites a passage that doesn't exist, which the server must refuse.
+    const account = x.criteria.map((c) => ({ rule: c.id, ...(/shop|online/i.test(c.text) ? { state: 'supported', note: 'Runs a shopping assistant', passage: at('cancel an order') } : /bank|returns/i.test(c.text) ? { state: 'contradicted', note: 'The page shows a returns desk', passage: at('returns assistant') } : /made up/i.test(c.text) ? { state: 'contradicted', note: 'Invented', passage: 's9.9' } : { state: 'uncertain', note: 'Not mentioned', passage: '' }) }));
+    const persona = { confirmed: 'Dana leads product', inferred: 'Probably decides how Juno behaves', fit: /finance/i.test(x.target_roles) ? 'other' : 'target' };
+    return ok({ account, persona, identity: { status: !known ? 'unclear' : clash ? 'title_differs' : 'confirmed', current_title: 'Chief Product Officer', passage: T, entered_passage: clash ? at('previously Head') : '', now_at: '', note: known ? 'The leadership page lists Dana as Chief Product Officer.' : `No page names ${name} at ${co}.`, greet: name.split(' ')[0] }, findings: list, chosen, chosen_why: chosen < 0 ? '' : 'Chosen because Dana is quoted about it.', gap: dock ? 'The sources cover a shopping assistant. None of them mentions loading docks.' : '', labels: x.sources.map((s) => ({ source: s.id, label: s.title.includes('Juno') ? 'Juno launch' : s.title.includes('Leadership') ? 'Leadership page' : s.title.includes('returns') ? 'Returns desk' : s.title.includes('names') ? 'Promotion' : 'Newsroom' })) });
   }
   if (kind === 'email') {
     if (co.startsWith('Writerdown') && n === 1) return send(503, {});

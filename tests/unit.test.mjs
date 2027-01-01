@@ -1,5 +1,7 @@
 import test from 'node:test';
 import { bio } from '../worker/pipeline.js';
+import * as fit from '../worker/fit.js';
+import { enough } from '../worker/pipeline.js';
 import assert from 'node:assert/strict';
 import * as t from '../worker/text.js';
 test('addresses: IDs stay, tracking goes, unsafe ones are refused', () => {
@@ -73,4 +75,33 @@ test('words are credited to a person only inside quotation marks', () => {
   assert.ok(t.spoken(p, 'Act only when it is clear'));
   assert.ok(!t.spoken(p, 'Customers can cancel orders'));
   assert.ok(!t.spoken(p, 'The desk opened'));
+});
+
+test('account tiers follow fixed rules', () => {
+  const c = (k, state) => ({ id: k + state, k, t: k, state }), T = (list, prov = 0) => fit.tier(list, prov).tier;
+  assert.equal(T([c('must', 'supported'), c('exclude', 'uncertain')]), 1, 'an exclusion nobody can confirm does not lower the tier');
+  assert.equal(T([c('must', 'supported'), c('must', 'uncertain')]), 2);
+  assert.equal(T([c('must', 'uncertain'), c('prefer', 'uncertain')]), 0, 'missing evidence is Unknown, never Tier 3');
+  assert.equal(T([]), 0);
+  assert.equal(T([c('prefer', 'supported')]), 2, 'one preference is not a strong fit');
+  assert.equal(T([c('prefer', 'supported'), c('prefer', 'supported')]), 1);
+  assert.equal(T([c('prefer', 'supported'), c('prefer', 'contradicted')]), 2);
+  assert.equal(T([c('prefer', 'contradicted'), c('prefer', 'uncertain')]), 3);
+  assert.equal(T([c('must', 'not_applicable')]), 0);
+  for (const k of ['must', 'exclude']) { const x = fit.tier([c('prefer', 'supported'), c(k, 'contradicted')], 0); assert.equal(x.tier, 3); assert.ok(x.block); }
+  assert.equal(fit.tier([c('assumed', 'contradicted')], 1).block, null, 'an assumption never blocks a draft');
+});
+test('targeting is limited, tidied and keeps requirements first', () => {
+  const r = fit.cleanTargeting({ rules: [...Array(9).keys()].map((i) => ({ k: 'prefer', t: 'Preference ' + i })).concat({ k: 'must', t: 'Based in India' }, { k: 'note', t: 'We are Acme' }, { k: 'evil', t: 'Based in india' }) });
+  assert.equal(r.rules[0].t, 'Based in India');
+  assert.deepEqual([r.rules.length, r.over], [9, 2]);
+  assert.equal(fit.criteria(r).list.some((x) => x.k === 'note'), false, 'notes about the seller are not criteria');
+  assert.deepEqual([fit.criteria({ rules: [] }, ['Sells online']).prov, fit.criteria({ rules: [] }, ['Sells online']).list[0].k], [1, 'assumed']);
+});
+test('the third search is skipped only when nothing depends on it', () => {
+  const s = (o) => ({ title: 'Acme launches Juno', hit: 3, own: 1, ...o }), r = (rules, ...l) => ({ p: { name: 'Jo Lee', rules }, sources: Object.fromEntries(l.map((x, i) => ['s' + i, x])) });
+  assert.equal(enough(r([], s(), s())), true);
+  assert.equal(enough(r([], s(), s({ own: 0 }))), false);
+  assert.equal(enough(r([], s(), s({ title: 'Jo Lee | CTO | Acme' }))), false);
+  assert.equal(enough(r([{ k: 'must', t: 'x' }], s(), s())), false);
 });

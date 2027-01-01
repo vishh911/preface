@@ -1,7 +1,9 @@
 // Serves /api. Static files are served by Cloudflare from ./public. One visitor can never read another visitor's runs.
 import { newRun, step, redraft, acceptTitle, pendingFor } from './pipeline.js';
 import { ServiceError } from './providers.js';
-import { squash, host, fold } from './text.js';
+import { cleanTargeting, sameTargeting } from './fit.js';
+import { base2, bio } from './pipeline.js';
+import { squash, host, fold, hasName } from './text.js';
 
 const DAY = 864e5, LOCK = 50000;
 const LIMIT = { name: 100, company: 100, title: 150, offer: 600 };
@@ -27,6 +29,7 @@ function clean(p) {
   if ((o.name.match(/\p{L}/gu) || []).length < 2) err.name = 'Enter the prospect’s name.';
   if (!/[\p{L}\p{N}]/u.test(o.company)) err.company = 'Enter the company name.';
   if ((o.offer.match(/\p{L}/gu) || []).length < 8) err.offer = o.offer ? 'Say a little more about what you sell.' : 'Enter what you sell.';
+  Object.assign(o, cleanTargeting(p));
   return { p: o, err: Object.keys(err).length ? err : null };
 }
 /* Counts first, then spends. The check and the increase are one statement, so two requests can't share the last place. */
@@ -37,7 +40,7 @@ async function take(env, scope, limit, expires, n = 1) {
 const give = (env, scope, n = 1) => env.DB.prepare('UPDATE usage SET n = MAX(0, n - ?2) WHERE scope = ?1').bind(scope, n).run();
 
 const row = (env, sid, id) => env.DB.prepare('SELECT * FROM runs WHERE id = ?1 AND sid = ?2 AND expires > ?3').bind(id, sid, Date.now()).first();
-const shown = (r, ver, busy) => { const { p0, phase, qi, queries, terms, parts, n, lost, gap, best, ...o } = r; return { ...o, ver, busy: busy ? 1 : 0 }; };
+const shown = (r, ver, busy) => { const { p0, crit, site: site_, phase, qi, queries, terms, parts, n, lost, gap, best, ...o } = r; return { ...o, site: site_ || '', ver, busy: busy ? 1 : 0 }; };
 const save = (env, x, r, pool) => env.DB.prepare('UPDATE runs SET data = ?1, pool = COALESCE(?2, pool), status = ?3, ver = ver + 1, lock = NULL WHERE id = ?4 AND (lock = ?5 OR (?5 IS NULL AND lock IS NULL AND ver = ?6)) RETURNING ver').bind(JSON.stringify(r), pool ? JSON.stringify(pool) : null, r.status, x.id, x.token ?? null, x.ver).first();
 async function claim(env, sid, id) {
   const token = rid(), now = Date.now();
@@ -55,7 +58,9 @@ async function create(req, env, sid, body) {
   if (twin) return json({ run: shown(JSON.parse(twin.data), twin.ver, busy(twin)) });
   if (!env.TAVILY_API_KEY || !env.GROQ_API_KEY) return oops(503, 'setup', 'Live research isn’t available right now. Your details are still here.');
   const now = Date.now();
-  const active = await env.DB.prepare("SELECT id, data FROM runs WHERE sid = ?1 AND status = 'running' AND expires > ?2 LIMIT 1").bind(sid, now).first();
+  const active = await env.DB.prepare("SELECT * FROM runs WHERE sid = ?1 AND status = 'running' AND expires > ?2 LIMIT 1").bind(sid, now).first();
+  // The twin of this same click can land between the two checks
+  if (active?.idem === body.key) return json({ run: shown(JSON.parse(active.data), active.ver, busy(active)) });
   if (active) return oops(409, 'active', `Research on ${JSON.parse(active.data).p.name} is still running. Let it finish or stop it first.`, { id: active.id });
   const day = new Date().toISOString().slice(0, 10), month = day.slice(0, 7), ip = (await hex(day + (req.headers.get('cf-connecting-ip') || 'local'))).slice(0, 24);
   const scopes = [[`v:${day}:${sid.slice(0, 24)}`, +env.RUNS_PER_VISITOR, 1, 'visitor'], [`i:${day}:${ip}`, +env.RUNS_PER_VISITOR * 2, 1, 'visitor'], [`g:${day}`, +env.RUNS_PER_DAY, 1, 'day'], [`c:${month}`, +env.CREDITS_PER_MONTH, 4, 'month']];
@@ -70,12 +75,27 @@ async function create(req, env, sid, body) {
   // Only the offer changed: keep the pages already read for this exact person
   if (body.from) {
     const x = await row(env, sid, body.from), old = x && JSON.parse(x.data);
-    const same = old && ['name', 'company', 'domain'].every((k) => fold(old.p[k]) === fold(p[k])) && [fold(old.p.title), fold(old.p0.title)].includes(fold(p.title)) && fold(old.p.offer) !== fold(p.offer);
+    const same = old && ['name', 'company', 'domain'].every((k) => fold(old.p[k]) === fold(p[k])) && [fold(old.p.title), fold(old.p0.title)].includes(fold(p.title)) && (fold(old.p.offer) !== fold(p.offer) || !sameTargeting(old.p, p));
     const kept = same ? Object.values(old.sources).filter((s) => s.state === 'read') : [];
     if (kept.length > 1) {
       pool = Object.fromEntries(Object.entries(JSON.parse(x.pool)).filter(([k]) => kept.some((s) => s.id === k)));
       r.sources = Object.fromEntries(kept.map((s) => [s.id, { ...s, kept: 1 }]));
       r.from = { id: old.id, time: new Date(old.created).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' }) };
+    }
+  }
+  // Someone else at a company already researched today: keep its own pages, matched by website and never by name alone. The person is judged from scratch.
+  if (!r.from && p.domain) {
+    const l = await env.DB.prepare('SELECT data, pool, created FROM runs WHERE sid = ?1 AND expires > ?2 ORDER BY created DESC LIMIT 12').bind(sid, now).all();
+    for (const x of l.results) {
+      const old = JSON.parse(x.data);
+      if (base2(old.site || '') !== base2(p.domain) || fold(old.p.name) === fold(p.name)) continue;
+      const kept = Object.values(old.sources).filter((s) => s.state === 'read' && base2(new URL(s.url).hostname) === base2(p.domain) && !bio(s.title, old.p.name)).slice(0, 2);
+      if (!kept.length) continue;
+      const all = JSON.parse(x.pool);
+      pool = Object.fromEntries(kept.map((s) => [s.id, all[s.id] || []]));
+      r.sources = Object.fromEntries(kept.map((s) => [s.id, { ...s, kept: 1, named: hasName(pool[s.id].join(' '), p.name) ? 1 : 0, own: 0, hit: 0 }]));
+      r.from = { id: old.id, account: 1, time: new Date(old.created).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' }) };
+      break;
     }
   }
   try {

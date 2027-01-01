@@ -70,6 +70,42 @@ test('runs', all, async (t) => {
     assert.ok(n.events.some((e) => /reused from your research/.test(e.out)));
     assert.equal((await v('GET', '/' + r.id)).run.status, 'hold');
   });
+  await t.test('targeting: tiers, exclusions, unknowns and a changed ICP', async () => {
+    const v = visitor(), R = (...l) => ({ rules: l.map(([k, t]) => ({ k, t })) });
+    const a = await v.full('Fitting', R(['must', 'Sells online'], ['prefer', 'Based in Peru']));
+    assert.deepEqual([a.status, a.account.tier, a.account.prov], ['review', 1, 0]);
+    assert.ok(a.account.list[0].quote.includes('cancel an order') && a.sources[a.account.list[0].s], 'a supported criterion shows its passage');
+    const b = await v.full('Banned', R(['exclude', 'Runs a returns desk'], ['must', 'Sells online']));
+    assert.deepEqual([b.status, b.stop.kind, b.account.tier, b.draft], ['hold', 'excluded', 3, null]);
+    const c = await v.full('Guessy', R(['must', 'Something made up']));
+    assert.deepEqual([c.account.tier, c.account.list[0].state, c.status], [0, 'uncertain', 'review'], 'a verdict citing no real passage is not believed');
+    const d = await v.full('Plain');
+    assert.deepEqual([d.account.prov, d.account.tier], [1, 1]);
+    // Same offer, new targeting: earlier fit is not carried over, pages are reused
+    const e = await v.go((await v.start('Banned', R(['must', 'Sells online']), undefined, b.id)).run.id);
+    assert.deepEqual([e.status, e.account.tier, e.use.searches], ['review', 1, 1]);
+    assert.equal((await v('GET', '/' + b.id)).run.status, 'hold', 'the old run is untouched');
+  });
+  await t.test('Tier 1 with no reason to write is held', async () => {
+    const r = await visitor().full('Hookless', { offer: 'We schedule warehouse loading docks for carriers.', rules: [{ k: 'must', t: 'Sells online' }] });
+    assert.deepEqual([r.status, r.stop.kind, r.account.tier], ['hold', 'hold', 1]);
+  });
+  await t.test('seller notes stay out of planning and search', async () => {
+    const r = await visitor().full('Notes', { rules: [{ k: 'note', t: 'We are Zebrafinch Labs' }] });
+    assert.ok(!JSON.stringify(r.events).includes('Zebrafinch'));
+  });
+  await t.test('a colleague reuses company pages only with the same website', async () => {
+    const v = visitor(), site = `colleague${tag}.com`, a = await v.full('Colleague', { domain: site });
+    const b = (await v.start('Colleague', { name: 'Omar Quill', domain: site })).run;
+    assert.ok(Object.values(b.sources).length && Object.values(b.sources).every((s) => s.kept), 'kept pages');
+    assert.ok(!b.findings.length && !b.draft && b.events.length === 0);
+    const d = await v.go(b.id);
+    assert.equal(d.use.searches, 2);
+    assert.equal(new Set(Object.values(d.sources).map((s) => s.url)).size, Object.keys(d.sources).length);
+    assert.equal(d.draft, null, 'nothing about Dana is carried to Omar');
+    assert.deepEqual((await v.start('Colleague', { name: 'Third Person' })).run.sources, {});
+    assert.equal(a.status, 'review');
+  });
   await t.test('a changed person never reuses sources', async () => {
     const v = visitor(), r = await v.full('Swap'), s = await v.start('Swap', { name: 'Someone Else', offer: 'Different offer entirely, truly.' }, undefined, r.id);
     assert.deepEqual(s.run.sources, {});
