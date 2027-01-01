@@ -420,6 +420,10 @@ const PARTS = {
       await p.hit('clearyes:');
       await p.waitForFunction(() => !S.runs.length);
       ok(/Everyone you research appears here/.test(await p.text()), at('history cleared'));
+      for (const [v, t, say] of [['needs', 'Needs review', /Nothing needs your review/], ['history', 'All research', /Everyone you research appears here/]]) {
+        await p.nav(v);
+        ok((await p.text('h1')).trim() === t && say.test(await p.text('main')) && (await p.$$eval('#app .nv[aria-current]', (l) => l.map((e) => e.dataset.act).join())) === v, at('empty tab has its own page: ' + t));
+      }
       await end(p, at(''));
     }
   },

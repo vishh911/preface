@@ -470,12 +470,13 @@ const stopBox = (r) => {
 const back = () => (run() ? `<p class="bk">${b('torun', `Back to ${esc(run().p.name)}’s research`, 'txt')}</p>` : '');
 const histNote = () =>
   `<p class="hint">Only this browser can open these runs. Each one is deleted after 24 hours. ${S.ask ? `Delete all ${S.runs.length} now? ${b('clearyes', 'Delete history', 'txt')} ${b('clearno', 'Keep it', 'txt')}` : b('clearask', 'Clear history', 'txt')}</p>${S.msg ? `<p class="err" role="alert">${esc(S.msg)}</p>` : ''}`;
-const histEmpty = () =>
-  S.load === 'ok'
-    ? `<div class="he"><h1 tabindex="-1">All research</h1><p class="ld">Everyone you research appears here with the decision, the reason and the next step.</p><div class="row">${b('new', 'New research', 'pri big', 'e')}${b('import', 'Import a list', 'sec big', 'e')}</div>${egList()}</div>`
-    : S.load === 'wait'
-      ? `<div class="he"><h1 tabindex="-1">All research</h1><p>Loading your saved research.</p></div>`
-      : `<div class="he"><h1 tabindex="-1">All research</h1><p>We couldn’t load your saved research. Check your connection, or try again in a moment.</p>${b('reload', 'Try again', 'pri')}</div>`;
+const histEmpty = () => {
+  const inbox = S.ho === 'needs', h = `<div class="he" data-k="he-${inbox ? 'needs' : 'all'}"><h1 tabindex="-1">${inbox ? 'Needs review' : 'All research'}</h1>`;
+  if (S.load === 'wait') return `${h}<p>Loading your saved research.</p></div>`;
+  if (S.load !== 'ok') return `${h}<p>We couldn’t load your saved research. Check your connection, or try again in a moment.</p>${b('reload', 'Try again', 'pri')}</div>`;
+  if (inbox) return `${h}<p class="ld"><b>Nothing needs your review.</b> Drafts to check and questions only you can answer appear here. Everything else stays in All research.</p><div class="row">${b('new', 'New research', 'pri big', 'e')}${b('history', 'See all research', 'sec big', 'e')}</div></div>`;
+  return `${h}<p class="ld">Everyone you research appears here with the decision, the reason and the next step.</p><div class="row">${b('new', 'New research', 'pri big', 'e')}${b('import', 'Import a list', 'sec big', 'e')}</div>${egList()}</div>`;
+};
 
 /* ---------- Render ---------- */
 let last = '';
