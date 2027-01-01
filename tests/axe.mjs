@@ -1,0 +1,21 @@
+// Automated accessibility rules (axe-core, WCAG 2.2 A and AA) on every main screen, light and dark, desktop and phone
+import { chromium } from 'playwright';
+import { readFileSync } from 'node:fs';
+const runs = JSON.parse(readFileSync('private/fixtures.json')), b = await chromium.launch();
+let bad = 0, n = 0;
+for (const [w, dark] of [[1440, 0], [1440, 1], [390, 0], [390, 1]]) {
+  const p = await (await b.newContext({ reducedMotion: 'reduce', bypassCSP: true, colorScheme: dark ? 'dark' : 'light', viewport: { width: w, height: 844 } })).newPage();
+  await p.route('**/api/**', (r) => r.fulfill({ contentType: 'application/json', body: '{"ready":true,"runs":[]}' }));
+  await p.goto('http://127.0.0.1:8790/');
+  await p.waitForFunction(() => S.load === 'ok');
+  await p.addScriptTag({ path: 'node_modules/axe-core/axe.min.js' });
+  for (const v of ['new', 'history', ...runs.map((r) => r.tag)]) {
+    await p.evaluate(([v, all]) => { if (v === 'new' || v === 'history') { S.view = v; S.runs = v === 'history' ? all.map(ready) : []; } else { const r = ready(all.find((x) => x.tag === v)); S.runs = [r]; show(r); } render(); }, [v, runs]);
+    const out = await p.evaluate(() => axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }).then((r) => r.violations.map((x) => `${x.id} (${x.nodes.length}): ${x.nodes[0].target} ${x.nodes[0].failureSummary.split('\n')[1] || ''}`)));
+    n++;
+    if (out.length) { bad++; console.log('FAIL', w, dark ? 'dark' : 'light', v, out); }
+  }
+}
+await b.close();
+console.log(`axe: ${n - bad} of ${n} screens have no violations`);
+process.exitCode = bad ? 1 : 0;

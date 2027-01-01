@@ -1,7 +1,7 @@
 // One research run, one stage per request. Each stage reads the saved run, does one job, and returns the changed run.
 import { search, extract, think, ServiceError } from './providers.js';
 import { PLAN, JUDGE, WRITE, CHECK } from './prompts.js';
-import { longest, plainLine, clip, squash, fold, keywords, sameStory, sameTitle, hasName, samePerson, steering, plainText, passages, rank, literal, findDate, showDate, strayNumbers, spoken } from './text.js';
+import { overlap, bestLine, longest, plainLine, clip, squash, fold, keywords, sameStory, sameTitle, hasName, samePerson, steering, plainText, passages, rank, literal, findDate, showDate, strayNumbers, spoken } from './text.js';
 
 const MAX_CREDITS = 5, MAX_READ = 5;
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -70,7 +70,8 @@ const pubOf = (url, company) => {
   return h.replace(/\.(com|co|org|net|io|in|ai)(\.\w\w)?$/, '').includes(slug(company)) ? company : h;
 };
 // Appointment stories and biographies confirm a role and little else
-const reason = (x) => { x = clip(x, 120).replace(/\.$/, ''); return x.charAt(0).toUpperCase() + x.slice(1); };
+const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
+const reason = (x) => cap(clip(x, 120).replace(/\.$/, ''));
 export const bio = (title, name) => /\b(appoint|elevat|promot|named|joins|hires|profile|biography|career)/i.test(title) || (hasName(title, name) && /^[^\w]*[\p{L}.' -]{3,40}\s*[|·@:(,–—-]/u.test(title) && hasName(title.split(/[|·@:(,–—]|\s-\s/)[0], name));
 function candidate(r, x, qi) {
   const own = slug(x.url.split('/')[2]).includes(slug(r.p.company).slice(0, 14)) || (r.p.domain && new URL(x.url).hostname.endsWith(r.p.domain));
@@ -92,7 +93,7 @@ async function find(env, r) {
         continue;
       }
       const id = 's' + (Object.keys(r.sources).length + 1);
-      const title = squash(x.title) || new URL(x.url).hostname;
+      const title = squash(x.title.replace(/<[^>]*>?/g, ' ')).replace(/[\s|·-]+$/, '') || new URL(x.url).hostname;
       const d = x.date && !isNaN(Date.parse(x.date)) ? new Date(x.date).toISOString().slice(0, 10) : null;
       r.sources[id] = { id, url: x.url, title, pub: pubOf(x.url, r.p.company), day: d, date: showDate(d), long: showDate(d, 1), label: clip(title, 26), state: 'found', score: candidate(r, x, r.qi), qi: r.qi };
       ev.hits.push(id);
@@ -215,7 +216,13 @@ async function judge(env, r, pool) {
     const s0 = f.passage.split('.')[0], near = [f.passage, ...Object.keys(index).filter((k) => index[k].s === s0 && k !== f.passage)].filter((k) => index[k]);
     const at = near.find((k) => literal(text(k), f.quote)) || near.find((k) => longest(text(k), f.quote));
     if (at) f.passage = at;
-    const s = where(f.passage), q = s && (literal(text(at), f.quote) || longest(text(at), f.quote));
+    const s = where(f.passage);
+    let q = s && (literal(text(at), f.quote) || longest(text(at), f.quote));
+    // The quote has to be about the same thing as the summary, not just from the same page
+    const names = `${company} ${name}`;
+    if (q && f.kind === 'signal' && !overlap(f.fact, q, names).ok) q = bestLine(near.map(text), f.fact, names) || q;
+    if (q) f.passage = near.find((k) => text(k).includes(q)) || f.passage;
+    const loose = q && !overlap(f.fact, q, names).ok;
     if (!q || seenQ.has(fold(q))) { lost += q ? 0 : 1; return null; }
     seenQ.add(fold(q));
     const src = r.sources[s], body = all(s), by = squash(f.said_by), other = by && !samePerson(by, name);
@@ -227,15 +234,13 @@ async function judge(env, r, pool) {
     if ((link === 'quoted' || link === 'named') && !hasName(body, name)) { link = 'none'; pwhy = `The page doesn’t mention ${r.greet}`; }
     const age = src.day ? (Date.now() - Date.parse(src.day)) / 864e5 : 0, old = age > 730;
     const stray = strayNumbers(f.fact, text(f.passage) + ' ' + src.title + ' ' + src.long);
-    // The quote has to be about the same thing as the summary, not just from the same page
-    const skip = new Set(keywords(`${company} ${name} business businesses company companies product products customer customers platform users launch launches launched announced india`)), stem = (x) => keywords(x).filter((w) => !skip.has(w)).map((w) => w.slice(0, 5)), said = new Set(stem(q)), loose = !stem(f.fact).some((w) => said.has(w));
     const fits = !loose && f.kind === 'signal' && link !== 'none' && f.offer_fits && !old && !stray.length && f.matters && f.connects;
     return {
       id: 'f' + (n + 1), s, n, name: clip(f.name, 30), fact: clip(f.fact, 260), quote: q, link, kind: f.kind,
       said: by && !other && hasName(text(f.passage), by) && spoken(text(f.passage), q) ? `Exact passage from ${name}, quoted by ${src.pub}` : `Exact passage from ${src.pub}`,
       st: fits ? 'fits' : f.kind === 'role' ? 'role' : 'aside',
       p: [link === 'none' ? 0 : 1, pwhy || (f.kind === 'role' ? 'Shows their job, not something recent' : link === 'none' ? `The page doesn’t connect this to ${r.greet}` : `The page connects this to ${r.greet}`)], o: [f.offer_fits ? 1 : 0, reason(f.offer_why) || (f.offer_fits ? 'This is something your offer applies to' : 'Nothing here is something your offer applies to')],
-      m: clip(f.matters, 300), c: clip(f.connects, 340),
+      m: cap(clip(f.matters, 300)), c: cap(clip(f.connects, 340)),
       why: loose && link !== 'none' ? 'The quoted words don’t describe this clearly enough to open with.' : old ? `From ${src.long}, which is too old to open with.` : stray.length ? 'The summary went further than the passage, so it was set aside.' : !fits && f.kind === 'signal' && /^kept/i.test(f.verdict) ? (link === 'none' ? pwhy : reason(f.offer_why)) : clip(f.verdict, 160).replace(/^kept\s*[–—:-]\s*(\p{L})/iu, (_, c) => c.toUpperCase()),
       best: '',
     };

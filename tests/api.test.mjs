@@ -192,6 +192,18 @@ test('privacy and abuse', all, async (t) => {
     assert.equal((await v('DELETE', '', null, { origin: 'https://evil.example' })).code, 403);
   });
   await t.test('cookie is private and answers are never cached', async () => { const v = visitor(), r = await v('GET'); assert.match(v.set, /HttpOnly; SameSite=Strict/); assert.equal(r.head.get('cache-control'), 'no-store'); });
+  await t.test('runs expire after a day, and cleanup deletes them', async () => {
+    const sql = (q) => execFileSync('npx', ['wrangler', 'd1', 'execute', 'preface-runs', '--local', '--persist-to', 'private/testdb2', '--json', '--command', q], { stdio: ['ignore', 'pipe', 'ignore'] }).toString();
+    const v = visitor(LOW);
+    sql('DELETE FROM usage');
+    const r = await v.full('Old');
+    assert.ok(Math.abs(r.created + 864e5 - JSON.parse(sql(`SELECT expires FROM runs WHERE id = '${r.id}'`))[0].results[0].expires) < 5000);
+    sql(`UPDATE runs SET expires = 1 WHERE id = '${r.id}'`);
+    assert.equal((await v('GET')).runs.length, 0);
+    assert.equal((await v('GET', '/' + r.id)).code, 404);
+    await fetch(LOW + '/cdn-cgi/handler/scheduled');
+    assert.equal(JSON.parse(sql(`SELECT COUNT(*) n FROM runs WHERE id = '${r.id}'`))[0].results[0].n, 0);
+  });
   await t.test('limits: per visitor, then for everyone', async () => {
     execFileSync('npx', ['wrangler', 'd1', 'execute', 'preface-runs', '--local', '--persist-to', 'private/testdb2', '--command', 'DELETE FROM usage'], { stdio: ['ignore', 'ignore', 'inherit'] });
     const a = visitor(LOW);

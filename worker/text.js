@@ -122,7 +122,25 @@ export function longest(passage, quote) {
   return null;
 }
 // Plain hyphens and spaces, and no dashes used as punctuation
-export const plainLine = (s) => squash(String(s ?? '').replace(/[\u2010\u2011]/g, '-').replace(/\s+[–—]\s+/g, ', '));
+export const plainLine = (s) => squash(String(s ?? '').replace(/[\u2010\u2011]/g, '-').replace(/\s+[–—]\s+/g, ', ').replace(/(\p{L})'(\p{L})/gu, '$1’$2'));
+
+// How many of the summary's own words also appear in the quote
+const COMMON = new Set('business businesses company companies product products customer customers platform users launch launches launched announced enable enables enabling'.split(' '));
+const stems = (x, skip) => new Set(keywords(x).filter((w) => !COMMON.has(w) && !skip.has(w)).map((w) => (w.length > 6 ? w.slice(0, 6) : w.replace(/s$/, ''))));
+export function overlap(fact, quote, names) {
+  const skip = new Set(keywords(names)), f = stems(fact, skip), q = stems(quote, skip);
+  const n = [...f].filter((w) => q.has(w)).length;
+  return { n, ok: n >= Math.min(2, Math.max(1, f.size - 1)) };
+}
+// The whole sentence on a page that best matches a summary, for when the chosen quote is about something else
+export function bestLine(texts, fact, names) {
+  let best = null, top = 2;
+  for (const t of texts) for (const s of squash(t).split(/(?<=[.!?]["”’]?)\s+/)) {
+    const len = s.split(' ').length, { n } = overlap(fact, s, names);
+    if (len >= 8 && len <= 48 && n > top) { top = n; best = s; }
+  }
+  return best;
+}
 
 const MON = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ');
 const mk = (y, m, d) => (y > 1999 && m > 0 && m < 13 && d > 0 && d < 32 ? `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}` : null);

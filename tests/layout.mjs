@@ -42,8 +42,8 @@ const set = async (view) => {
   await page.waitForTimeout(20);
 };
 if (a !== 'contrast') {
-  for (const w of [320, 360, 390, 480, 600, 720, 768, 844, 860, 1000, 1100, 1180, 1280, 1366, 1440, 1680, 1920, 2560].filter((_, i) => i % of === +a)) {
-    await page.setViewportSize({ width: w, height: w === 844 ? 390 : w < 500 ? 844 : w === 1366 ? 768 : 900 });
+  for (const w of [320, 360, 390, 480, 600, 640, 720, 768, 844, 860, 1000, 1100, 1180, 1280, 1366, 1440, 1680, 1920, 2560].filter((_, i) => i % of === +a)) {
+    await page.setViewportSize({ width: w, height: w === 844 ? 390 : w === 640 ? 400 : w < 500 ? 844 : w === 1366 ? 768 : 900 });
     for (const v of VIEWS) {
       await set(v);
     const faults = await page.evaluate(() => {

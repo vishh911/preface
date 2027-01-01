@@ -52,6 +52,13 @@ test('a name stays beside its job title', () => {
   assert.match(p[0], /Dana Reyes\nChief Product Officer/);
   assert.ok(!p.join().includes('http'));
 });
+test('a quote must describe the same thing as its summary', () => {
+  const fact = 'Acme partnered with Voxo to enable real-time payment collections through voice agents.', vague = 'Agentic AI only becomes truly valuable when it can act, not just converse,” said Jo Lee';
+  assert.equal(t.overlap(fact, vague, 'Acme Jo Lee').ok, false);
+  const line = 'The partnership lets voice agents from Voxo take payment collections in real-time during a call.';
+  assert.equal(t.bestLine([vague + '. Something else here entirely for now. ' + line], fact, 'Acme Jo Lee'), line);
+  assert.equal(t.bestLine([vague], fact, 'Acme Jo Lee'), null);
+});
 test('biographies and appointments are told apart from interviews', () => {
   const n = 'Jo Lee';
   for (const t of ['Jo Lee | CTO | Acme', 'Jo Lee @ Acme', 'Acme elevates Jo Lee to CPO', 'Jo Lee: Acme co-founder and story', 'Jo Lee · Site']) assert.ok(bio(t, n), t);

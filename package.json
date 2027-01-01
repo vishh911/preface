@@ -5,10 +5,19 @@
   "type": "module",
   "description": "Preface researches a prospect on public pages and drafts an email you can check.",
   "devDependencies": {
+    "axe-core": "^4.14.1",
     "pixelmatch": "^8.0.0",
     "playwright": "^1.66.1",
     "pngjs": "^7.0.0",
     "prettier": "^3.10.3",
     "wrangler": "^4.172.1"
+  },
+  "scripts": {
+    "dev": "wrangler dev --port 8787",
+    "db": "wrangler d1 migrations apply preface-runs --local",
+    "test": "node --test tests/unit.test.mjs && sh tests/api.sh",
+    "test:browser": "sh tests/browser.sh chromium firefox webkit",
+    "test:layout": "sh tests/layout.sh && node tests/axe.mjs",
+    "test:live": "node tests/live.mjs"
   }
 }
