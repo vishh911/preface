@@ -52,6 +52,7 @@ const server = createServer(async (req, res) => {
   if (kind === 'plan') return ok({ looking_for: 'Looking for an assistant that acts on what people ask', role_query: `${name} ${co} leadership`, work_query: `${co} ${name} product launch`, offer_query: co.startsWith('Leaky') ? `${co} ${x.offer}` : `${co} AI assistant`, assumed: x.targeting === 'none given' ? ['Runs a shopping assistant', 'Sells online'] : [], terms: ['assistant', 'requests', 'launch', 'ask'] });
   if (kind === 'judgement') {
     if (co.startsWith('Busy') && n === 1) return send(429, { error: { message: 'slow down' } }, { 'retry-after': '3' });
+    if (co.startsWith('Maincap') && b.model.includes('120b')) return send(429, { error: { message: 'daily' } }, { 'retry-after': '4000' });
     if (co.startsWith('Dailycap')) return send(429, { error: { message: 'daily' } }, { 'retry-after': '4000' });
     if (co.startsWith('Garbled') && n <= 2) return ok('{"identity": ');
     const at = (w) => { for (const s of x.sources) for (const [k, t] of Object.entries(s.passages)) if (t.includes(w)) return k; return ''; };

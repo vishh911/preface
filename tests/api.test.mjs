@@ -145,6 +145,7 @@ test('service failures', all, async (t) => {
   });
   await t.test('short rate limit waits and continues', async () => { const r = await visitor().full('Busy'); assert.equal(r.status, 'review'); });
   await t.test('daily limit stops clearly', async () => { const r = await visitor().full('Dailycap'); assert.deepEqual([r.status, r.stop.why, r.stop.service], ['failed', 'limit', 'Groq']); });
+  await t.test('larger model used up for the day: the smaller one finishes and the run says so', async () => { const r = await visitor().full('Maincap'); assert.deepEqual([r.status, r.small], ['review', 1]); });
   await t.test('search allowance used up', async () => assert.equal((await visitor().full('Spent')).stop.why, 'budget'));
   await t.test('malformed answers fail, then retry keeps pages', async () => {
     const v = visitor(), r = await v.full('Garbled');

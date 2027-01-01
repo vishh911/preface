@@ -61,7 +61,7 @@ const start0 = () => ({ ...blank(), ...(memory() || {}) });
 const refine = () => {
   const f = S.form, l = rulesOf(f), c = clash(l), n = l.filter((r) => !['note', 'skip'].includes(r.k)).length, mem = S.mem;
   const area = (id, label, hint, ph, rows) => `<div class="f f-${id}"><label for="f-${id}">${label} <i>optional</i></label><textarea id="f-${id}" data-form="${id}" data-fk="f-${id}" rows="${rows}" maxlength="${{ needs: 1500, roles: 200 }[id] || 400}" placeholder="${ph}" aria-describedby="h-${id}${S.err[id] ? ` e-${id}` : ''}">${esc(f[id])}</textarea>${hint ? `<p class="hint" id="h-${id}">${hint}</p>` : ''}${S.err[id] ? `<p class="err" id="e-${id}">${esc(S.err[id])}</p>` : ''}</div>`;
-  return `<section class="rf" data-k="rf"><button type="button" class="b rft" data-act="refine" data-fk="refine" aria-expanded="${!!S.ref}"><svg class="cv" viewBox="0 0 12 12" aria-hidden="true"><path d="M4 2.5 8 6 4 9.5"/></svg><span>Refine targeting</span><small>${n ? `${n} ${n === 1 ? 'rule' : 'rules'} set` : 'Optional. Who you want as a customer'}</small></button>${
+  return `<section class="rf" data-k="rf"><button type="button" class="b rft" data-act="refine" data-fk="refine" aria-expanded="${!!S.ref}"><svg class="cv" viewBox="0 0 12 12" aria-hidden="true"><path d="M4 2.5 8 6 4 9.5"/></svg><span>Refine targeting</span><small>${n ? `${n} ${n === 1 ? 'rule' : 'rules'} set` : 'Optional'}</small></button>${
     S.ref
       ? `<div class="rfb">${area('ideal', 'Ideal customers', '', 'Such as online shops in Europe', 2)}${area('roles', 'Target roles', '', 'Such as heads of support', 2)}${area('needs', 'Requirements or exclusions', 'One per line, or paste rows from a spreadsheet.', 'Must sell online\nExclude agencies', 3)}${
           l.length

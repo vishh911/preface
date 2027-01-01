@@ -23,13 +23,18 @@ const fail = (r, service, why, stage) => {
 const end = (r, status, stop) => { r.status = status; r.stop = stop; r.pending = null; r.finished = Date.now(); };
 
 async function ask(env, r, spec, input) {
+  let small = spec.light;
   for (let i = 0; ; i++) {
     try {
       r.use.calls++;
-      const { out, tokens } = await think(env, { ...spec, input });
+      const { out, tokens, left } = await think(env, { ...spec, light: small, input });
       r.use.tokens += tokens;
+      if (!small && left !== null) r.use.left = left;
+      if (small && !spec.light) r.small = 1;
       return out;
     } catch (e) {
+      // The larger model's free daily allowance is used up. The smaller one has its own, and the same checks apply to its answers.
+      if (e.why === 'limit' && e.wait > 45 && !small) { small = true; i--; continue; }
       // One more try for a malformed answer. Everything else goes back to the user.
       if (e.why !== 'malformed' || i) throw e;
     }

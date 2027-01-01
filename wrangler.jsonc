@@ -13,9 +13,9 @@
   "vars": {
     "MODEL_MAIN": "openai/gpt-oss-120b",
     "MODEL_LIGHT": "openai/gpt-oss-20b",
-    "RUNS_PER_DAY": "26",
+    "RUNS_PER_DAY": "24",
     "RUNS_PER_VISITOR": "12",
-    "REWRITES_PER_DAY": "30",
+    "REWRITES_PER_DAY": "20",
     "CREDITS_PER_MONTH": "900"
   }
 }

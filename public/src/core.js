@@ -324,7 +324,8 @@ const part = (r) => {
   const pg = r.events.filter((e) => e.g === 3 && e.bad).length,
     q = r.events.filter((e) => e.g === 2 && e.bad).length;
   const t = [pg && (pg > 1 ? `${pg} pages didn’t load.` : 'One page didn’t load.'), q && (q > 1 ? `${q} searches didn’t finish.` : 'One search didn’t finish.')].filter(Boolean).join(' ');
-  return t && r.status === 'review' ? `<p class="part">${t} The draft uses the sources that did.</p>` : '';
+  const sm = r.small && !live(r) ? '<p class="part">Today’s free limit for the larger model was reached, so a smaller model did some of this work. Check it closely.</p>' : '';
+  return (t && r.status === 'review' ? `<p class="part">${t} The draft uses the sources that did.</p>` : '') + sm;
 };
 const counts = (r) => {
   const n = (k) => Object.values(r.sources).filter((s) => s.state === k).length,
@@ -456,7 +457,7 @@ function stop(r) {
 }
 const stopBox = (r) => {
   const s = stop(r);
-  return `<section class="stop" data-k="stop-${r.status}"><h2 tabindex="-1">${s.h}</h2><p>${s.p}</p>${s.x}${s.a ? `<div class="row">${s.a}</div>` : ''}${S.msg ? `<p class="err" role="alert">${esc(S.msg)}</p>` : ''}</section>${['hold', 'confirm'].includes(r.status) ? why3(r) : ''}`;
+  return `<section class="stop" data-k="stop-${r.status}"><h2 tabindex="-1">${s.h}</h2><p>${s.p}</p>${part(r)}${s.x}${s.a ? `<div class="row">${s.a}</div>` : ''}${S.msg ? `<p class="err" role="alert">${esc(S.msg)}</p>` : ''}</section>${['hold', 'confirm'].includes(r.status) ? why3(r) : ''}`;
 };
 const back = () => (run() ? `<p class="bk">${b('torun', `Back to ${esc(run().p.name)}’s research`, 'txt')}</p>` : '');
 const histNote = () =>

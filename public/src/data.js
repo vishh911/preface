@@ -23,7 +23,7 @@ const SH = [
   { id: 'lead', s: 'lead', st: 'role', p: [1, 'Confirms who Shashank is'], o: [0, 'Nothing about assistants'] },
 ];
 const DOCK = 'We schedule warehouse loading docks so carriers arrive in booked slots.';
-const KD = KH.map((f) => ({ ...f, st: f.st === 'role' ? 'role' : 'aside', o: [0, 'Nothing about warehouses or carriers'] }));
+const KD = KH.filter((f) => f.id !== 'lead').map((f) => ({ ...f, st: f.st === 'role' ? 'role' : 'aside', o: [0, 'Nothing about warehouses or carriers'] }));
 /* id, name, what the scenario is. The text never promises what a live run will find. */
 const EX = [
   ['khilan', 'Khilan Haria, Razorpay', 'A current title and a recent product launch', { name: 'Khilan Haria', company: 'Razorpay', title: CPO, domain: 'razorpay.com', offer: OFFER }],

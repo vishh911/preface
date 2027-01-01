@@ -9,7 +9,7 @@ export class ServiceError extends Error {
 const base = (env, k, real) => (env.ENVIRONMENT === 'test' && env[k] ? env[k] : real);
 async function call(service, url, key, body, ms) {
   if (!key) throw new ServiceError(service, 'setup');
-  let res;
+  let res, left = null;
   try {
     res = await fetch(url, { method: 'POST', headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(ms) });
   } catch (e) {
@@ -17,7 +17,9 @@ async function call(service, url, key, body, ms) {
   }
   if (res.ok) {
     try {
-      return await res.json();
+      const out = await res.json();
+      left = res.headers.get('x-ratelimit-remaining-requests');
+      return Object.defineProperty(out, 'left', { value: left === null ? null : +left });
     } catch {
       throw new ServiceError(service, 'malformed');
     }
@@ -61,7 +63,7 @@ export async function think(env, { light, system, input, schema, name, max, effo
   const c = r.choices?.[0];
   if (c?.finish_reason === 'length') throw new ServiceError('Groq', 'malformed');
   try {
-    return { out: JSON.parse(c.message.content), tokens: r.usage?.total_tokens || 0 };
+    return { out: JSON.parse(c.message.content), tokens: r.usage?.total_tokens || 0, left: r.left };
   } catch {
     throw new ServiceError('Groq', 'malformed');
   }
