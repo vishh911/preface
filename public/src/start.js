@@ -56,41 +56,20 @@ document.addEventListener('scroll', whenSeen, true);
 addEventListener('resize', whenSeen);
 
 /* ---------- Start ---------- */
-const ROUTES = [
-  'new',
-  'running',
-  'khilan',
-  'shashank',
-  'conflict',
-  'ambiguous',
-  'hold',
-  'partial',
-  'failed',
-  'copyfail',
-  'history',
-  'empty',
-];
-function route() {
-  const k = location.hash.slice(1);
-  if (k === 'reset') S = fresh({ w: S.w, dark: S.dark });
-  else if (ROUTES.includes(k)) goTo(k);
-  else return;
-  render();
-  playOn();
-}
 function start() {
-  let s = null;
+  let s = {};
   try {
-    s = JSON.parse(localStorage.getItem(KEY));
+    s = JSON.parse(sessionStorage.getItem(KEY)) || {};
+    const t = localStorage.getItem(KEY + '-theme');
+    if (t) s.dark = t === 'dark';
   } catch {}
-  if (s && !(Date.now() - s.savedAt < 864e5)) s = null;
-  const w = $('#app').clientWidth;
-  S = s?.hist ? { ...fresh(), ...s, play: 0, intro: 99, flow: 99, story: undefined, w } : fresh({ w });
-  uid = Math.max(0, ...[...S.extra, ...S.hist].map((r) => +r.id.slice(1)));
-  if (S.view === 'run' && !run()) S.view = 'new';
+  S = fresh({ ...s, form: { ...blank(), ...s.form }, w: $('#app').clientWidth });
+  // A saved run is shown once it has loaded from the server
+  const view = S.view;
+  if (view === 'run') S.view = 'history';
   render();
-  route();
-  addEventListener('hashchange', route);
+  S.view = view === 'run' && S.cur ? 'run' : S.view;
+  boot();
   document.fonts?.ready.then(() => kick(300));
 }
 new ResizeObserver((e) => {

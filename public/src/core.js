@@ -2,13 +2,12 @@
 const $ = (s, r = document) => r.querySelector(s),
   $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const low = (s) => s[0].toLowerCase() + s.slice(1),
-  first = (n) => {
-    const f = n.trim().split(' ')[0];
-    return f.replace('.', '').length < 2 ? n.trim() : f;
-  };
+const low = (s) => (s ? s[0].toLowerCase() + s.slice(1) : '');
+const clip = (s, n) => (s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s);
+/* The name to use in labels. Never guessed from the first word: it is the full name until research has confirmed how to greet them */
+const nick = (r) => clip(r.greet || r.p.name, 22);
 const calm = matchMedia('(prefers-reduced-motion:reduce)');
-const KEY = 'preface-concept-a-1';
+const KEY = 'preface-1';
 
 /* Updates the page in place, so focus, typing, scroll position and CSS transitions all survive a change */
 function morph(a, b) {
@@ -67,158 +66,128 @@ function morph(a, b) {
     at = nx;
   }
 }
-
 /* ---------- State ---------- */
-let S,
-  uid = 0;
+let S;
 const blank = () => ({ name: '', company: '', title: '', domain: '', offer: '' });
 const P = (k) => ({ ...EX.find((e) => e[0] === k)[3] });
-function mkDraft(k) {
-  const [subject, parts] = DRAFT[k];
-  let body = '';
-  const cl = [];
-  parts.forEach(([t, x], i) => {
-    if (i) body += '\n\n';
-    if (t) cl.push({ t, x, s: body.length, e: body.length + x.length, ok: 1 });
-    body += x;
-  });
-  return { k, subject, body, cl, b0: body, s0: subject };
-}
-function mkRun(key, p, step, time) {
-  const r = {
-    id: 'r' + ++uid,
-    key,
-    p: { ...p },
-    step: step ?? EVENTS[key].length,
-    time: time || '',
-    used: null,
-    d: null,
-    prev: null,
-    rev: false,
-  };
-  if (r.step >= EVENTS[key].length) finish(r);
+const fresh = (keep = {}) => ({
+  dark: matchMedia('(prefers-color-scheme:dark)').matches,
+  view: 'new',
+  runs: [],
+  load: 'wait', // history: wait, ok, fail
+  ready: true,
+  cur: null,
+  tab: 'draft',
+  form: blank(),
+  before: null, // the form an example or an edit replaced
+  ex: null, // example the form was filled from
+  from: null, // run being edited, so unchanged people keep their sources
+  err: {},
+  fail: null,
+  send: 0,
+  key: null,
+  open: null,
+  src: null,
+  stage: null,
+  editing: 0,
+  work: null,
+  note: '',
+  msg: '',
+  copy: '',
+  ask: 0,
+  who: { title: '', domain: '' },
+  whoErr: '',
+  intro: 99,
+  flow: 99,
+  story: undefined,
+  w: 1440,
+  ...keep,
+});
+const runs = () => S.runs;
+const run = () => S.runs.find((r) => r.id === S.cur);
+/* Server data, plus the two things every screen needs: the events so far with the one in progress, and a readable time */
+function ready(r) {
+  r.step = r.events.length;
+  r.ev = r.pending ? [...r.events, r.pending] : r.events;
+  const n = new Date(r.created);
+  r.time = n.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) + ', ' + n.toTimeString().slice(0, 5);
   return r;
 }
-const initial = (r) => (r.key === 'shashank' ? 'rize' : 'refund');
-const dkey = (r, f) => (r.key === 'shashank' ? 's/' : 'k/') + f;
-function finish(r) {
-  if (!r.time) {
-    const n = new Date();
-    r.time = n.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) + ', ' + n.toTimeString().slice(0, 5);
-  }
-  if (OUT[r.key] === 'review' && !r.d) {
-    r.used = initial(r);
-    r.d = mkDraft(dkey(r, r.used));
-  }
-}
-function fresh(keep = {}) {
-  uid = 0;
-  const hist = [
-    mkRun('khilan', P('khilan'), null, '31 Dec 2026, 17:42'),
-    mkRun('shashank', P('shashank'), null, '31 Dec 2026, 17:20'),
-    mkRun('hold', { ...P('khilan'), offer: DOCK }, null, '31 Dec 2026, 16:58'),
-    mkRun('conflict', P('conflict'), null, '31 Dec 2026, 16:31'),
-    mkRun('partial', P('khilan'), null, '31 Dec 2026, 16:12'),
-    mkRun('failed', P('khilan'), null, '31 Dec 2026, 16:05'),
-    mkRun('ambiguous', { name: 'S. Kumar', company: 'Razorpay', title: '', domain: '', offer: OFFER }, null, '31 Dec 2026, 15:50'),
-  ];
-  return {
-    dark: matchMedia('(prefers-color-scheme:dark)').matches,
-    view: 'new',
-    hist,
-    extra: [],
-    cur: null,
-    tab: 'draft',
-    form: blank(),
-    err: {},
-    unk: 0,
-    open: null,
-    src: null,
-    stage: null,
-    editing: 0,
-    play: 0,
-    note: '',
-    copy: '',
-    block: 0,
-    empty: 0,
-    who: { title: '', domain: '' },
-    whoErr: '',
-    intro: 99,
-    flow: 99,
-    story: undefined,
-    w: 1440,
-    ...keep,
-  };
-}
-const runs = () => (S.empty ? S.extra : [...S.extra, ...S.hist]);
-const run = () => [...S.extra, ...S.hist].find((r) => r.id === S.cur);
-const evs = (r) => EVENTS[r.key];
-const live = (r) => r.step < evs(r).length;
-const outc = (r) => (live(r) ? 'running' : OUT[r.key]);
-const passed = (r, g) => evs(r).every((e, i) => e.g !== g || i < r.step) && evs(r).some((e) => e.g === g && evs(r).indexOf(e) < r.step);
-const fnd = (r, id) => FIND[r.key].find((f) => f.id === id);
-const ofSrc = (r, s) => {
-  const l = FIND[r.key].filter((f) => f.s === s);
-  return l.length ? l : KH.filter((f) => f.s === s);
+/* The recorded example behind the opening drawing, in the same shape as a run */
+const sample = (k) => ({
+  id: 'example',
+  p: P(k),
+  greet: SAMPLE[k].greet,
+  status: k === 'conflict' ? 'confirm' : 'review',
+  events: [],
+  ev: [],
+  step: 99,
+  sources: Object.fromEntries(Object.entries(SOURCES).filter(([s]) => SAMPLE[k].f.some((f) => f.s === s)).map(([id, s]) => [id, { id, state: 'read', ...s }])),
+  findings: SAMPLE[k].f,
+  used: SAMPLE[k].used,
+});
+const evs = (r) => r.ev;
+const live = (r) => r.status === 'running';
+const passed = (r, g) => (r.id === 'example' ? r.status === 'review' || g < 5 : r.events.some((e) => e.g === g) && r.pending?.g !== g);
+const fnd = (r, id) => r.findings.find((f) => f.id === id);
+const ofSrc = (r, s) => r.findings.filter((f) => f.s === s);
+const srcOf = (r, f) => r.sources[f.s];
+/* what is known about a source now: none, found, reading, read, bad */
+const sst = (r, s) => {
+  const x = r.sources[s]?.state;
+  return !x ? 'none' : x === 'read' || x === 'bad' ? x : r.pending?.ss?.includes(s) ? 'reading' : 'found';
 };
-const srcOf = (f) => SOURCES[f.s];
-/* what is known about a source at this point in the run: none, found, reading, read, bad */
-function sst(r, s) {
-  let st = 'none';
-  evs(r).forEach((e, i) => {
-    if (i < r.step && e.hits?.includes(s)) st = 'found';
-    if (e.s === s) {
-      if (i < r.step) st = e.bad && e.g === 3 ? 'bad' : 'read';
-      else if (i === r.step) st = 'reading';
-    }
-  });
-  return st;
+const rep = (r, s) => r.events.some((e) => e.dup?.includes(s));
+/* The drawing holds four pages. The chosen page always has a place, then pages with findings. The rest are listed in the steps. */
+function srcList(r) {
+  const val = (s) => (s.id === fnd(r, r.used)?.s ? 9 : 0) + (ofSrc(r, s.id).length ? 3 : 0) + ({ read: 2, open: 2, bad: 1 }[s.state] || 0) + Math.min(1, (s.score || 0) / 3);
+  const all = Object.values(r.sources),
+    pool = all.some((s) => s.state !== 'found') ? all.filter((s) => s.state !== 'skip') : all;
+  const top = new Set([...pool].sort((a, b) => val(b) - val(a)).slice(0, 4));
+  return all.filter((s) => top.has(s)).map((s) => s.id);
 }
-const rep = (r, s) => evs(r).some((e, i) => i < r.step && e.dup?.includes(s));
-const srcList = (r) => {
-  const o = [];
-  evs(r).forEach((e) => e.hits?.forEach((s) => o.includes(s) || o.push(s)));
-  return o;
-};
-const known = (r) => FIND[r.key].filter((f) => sst(r, f.s) === 'read');
+const known = (r) => r.findings.filter((f) => sst(r, f.s) === 'read');
 const pOn = (r) => passed(r, 4),
   oOn = (r) => passed(r, 5);
-const chosen = (r) => r.used || (oOn(r) && OUT[r.key] === 'review' ? initial(r) : null);
+const chosen = (r) => (oOn(r) && r.used) || null;
 function dec(r, f) {
   if (!oOn(r)) return f.st === 'role' && pOn(r) ? 'Role check' : 'Not compared yet';
-  if (f.id === chosen(r)) return 'Used in the draft';
+  if (f.id === chosen(r)) return r.draft ? 'Used in the draft' : 'Chosen';
   return { fits: 'Also fits', role: 'Role check', aside: 'Set aside' }[f.st];
 }
-const alts = (r) => (r.d ? known(r).filter((f) => f.st === 'fits' && f.id !== r.used) : []);
-const fact = (r) => r.d?.cl.find((c) => c.t === 'fact');
+const alts = (r) => (r.draft ? known(r).filter((f) => f.st === 'fits' && f.id !== r.used) : []);
+const fact = (r) => r.draft?.cl.find((c) => c.t === 'fact');
 const linked = (r) => !!fact(r)?.ok;
-const edited = (r) => r.d.body !== r.d.b0 || r.d.subject !== r.d.s0;
-const plain = (r) => r.d.subject + '\n\n' + r.d.body;
+const edited = (r) => r.draft.body !== r.draft.b0 || r.draft.subject !== r.draft.s0;
+const plain = (r) => r.draft.subject.trim() + '\n\n' + r.draft.body.trim();
+const hollow = (r) => !r.draft.subject.trim() || !r.draft.body.trim();
 const status = (r) =>
   ({
     running: 'In progress',
-    review: r.rev ? 'Reviewed' : 'Ready for review',
+    review: r.reviewed ? 'Reviewed' : 'Ready for review',
     confirm: 'Needs confirmation',
     who: 'Needs confirmation',
     hold: 'On hold',
-    failed: 'Search failed',
-  })[outc(r)];
+    failed: 'Couldn’t finish',
+    stopped: 'Stopped',
+  })[r.status];
 const gist = (r) =>
   ({
-    running: 'Research in progress',
-    review: r.d?.subject + (r.key === 'partial' ? '. One page didn’t load.' : ''),
-    confirm: 'Razorpay lists a different title',
-    who: 'The name could match more than one person',
-    hold: 'No finding connects to the offer',
-    failed: 'Search timed out',
-  })[outc(r)];
-const stageNow = (r) => (live(r) ? evs(r)[r.step].g : OUT[r.key] === 'review' ? 8 : evs(r).at(-1).g);
+    running: () => r.pending?.now || 'Research in progress',
+    review: () => r.draft.subject.trim() || 'No subject',
+    confirm: () => (r.stop.moved ? `May now work at ${r.stop.moved}` : `Listed as ${r.stop.current}`),
+    who: () => 'We couldn’t confirm this person',
+    hold: () => 'No finding connects to both',
+    failed: () => WHY(r).h,
+    stopped: () => 'You stopped this research',
+  })[r.status]();
+const stageNow = (r) => (live(r) ? (r.pending?.g ?? 0) : r.status === 'review' ? 8 : r.status === 'failed' ? r.stop.stage : (r.events.at(-1)?.g ?? 0));
 function stageState(r, g) {
   const now = stageNow(r);
   if (live(r)) return g < now ? 'done' : g === now ? 'now' : 'next';
   if (g < now) return 'done';
   if (g > now) return 'off';
-  return OUT[r.key] === 'review' ? 'now' : 'stop';
+  return r.status === 'review' ? 'now' : 'stop';
 }
 const narrow = () => S.w < 860;
 
@@ -233,42 +202,44 @@ const themeBtn = () =>
   `<button type="button" class="b ico" data-act="theme" data-fk="theme" aria-label="Switch to ${S.dark ? 'light' : 'dark'} theme" title="Switch to ${S.dark ? 'light' : 'dark'} theme">${S.dark ? ICON.sun : ICON.moon}</button>`;
 const logo = () =>
   `<button type="button" class="brand" data-act="new" data-fk="brand" aria-label="Preface, go to New research">${LOGO}<span>Preface</span></button>`;
-const open = (s) =>
-  `<a class="lnk" href="${esc(SOURCES[s].url)}" target="_blank" rel="noopener" data-fk="src:${s}">Open source<span class="sr"> on razorpay.com in a new tab</span></a>`;
+/* The server only returns public http and https addresses it found itself. This checks again before linking. */
+const open = (r, s) =>
+  /^https?:\/\//.test(r.sources[s].url)
+    ? `<a class="lnk" href="${esc(r.sources[s].url)}" target="_blank" rel="noopener noreferrer" data-fk="link:${s}">View original source<span class="sr"> on ${esc(new URL(r.sources[s].url).hostname)} in a new tab</span></a>`
+    : '';
 /* the two checks, drawn as the two pins of the illustration: solid when the finding connects, dashed when it does not */
 const pinIcon = (s) =>
   `<svg class="pi ${s}" viewBox="0 0 18 22" aria-hidden="true"><ellipse cx="9" cy="16" rx="7.5" ry="4.4"/>${s === 'y' ? '<path d="M9 1.5V16"/><circle cx="9" cy="16" r="1.6"/>' : ''}</svg>`;
 const yn = (r, f) => {
   const p = !pOn(r) ? 'q' : f.p[0] ? 'y' : 'n',
     o = !oOn(r) ? 'q' : f.o[0] ? 'y' : 'n';
-  return `<ul class="yn"><li class="${p}">${pinIcon(p)}<b>${esc(first(r.p.name))}</b> <span>${pOn(r) ? esc(f.p[1]) : 'Not checked yet'}</span></li><li class="${o}">${pinIcon(o)}<b>What you sell</b> <span>${oOn(r) ? esc(f.o[1]) : 'Not compared yet'}</span></li></ul>`;
+  return `<ul class="yn"><li class="${p}">${pinIcon(p)}<b>${esc(nick(r))}</b> <span>${pOn(r) ? esc(f.p[1]) : 'Not checked yet'}</span></li><li class="${o}">${pinIcon(o)}<b>What you sell</b> <span>${oOn(r) ? esc(f.o[1]) : 'Not compared yet'}</span></li></ul>`;
 };
-/* only exact words are marked. A summary is shown unmarked */
-const quote = (f) => (f.sum ? esc(f.quote) : `<mark>${esc(f.quote)}</mark>`);
+const quote = (f) => `<mark>${esc(f.quote)}</mark>`;
 function psg(r, f, shut) {
-  const s = srcOf(f),
+  const s = srcOf(r, f),
     me = f.id === r.used && linked(r),
     q = quote(f);
-  return `<figure class="psg" data-k="psg-${f.id}" data-psg="${f.id}"><p class="said">${esc(f.said)}</p><blockquote>${me ? `<button type="button" class="q" data-act="back" data-fk="back:q">${q}<span class="sr">. Highlight the sentence in the email</span></button>` : q}</blockquote><figcaption><cite>${esc(s.title)}</cite><span>${esc(s.pub)}. ${esc(s.long)}.</span><span class="row">${open(f.s)}${me ? b('back', 'Show in email', 'txt', 'b') : ''}${shut ?? b('open', 'Close passage', 'txt', f.id)}</span></figcaption></figure>`;
+  return `<figure class="psg" data-k="psg-${f.id}" data-psg="${f.id}"><p class="said">${esc(f.said)}</p><blockquote>${me ? `<button type="button" class="q" data-act="back" data-fk="back:q">${q}<span class="sr">. Highlight the sentence in the email</span></button>` : q}</blockquote><figcaption><cite>${esc(s.title)}</cite><span>${esc(s.pub)}. ${esc(s.long)}.</span><span class="row">${open(r, f.s)}${me ? b('back', 'Show in email', 'txt', 'b') : ''}${shut ?? b('open', 'Close passage', 'txt', f.id)}</span></figcaption></figure>`;
 }
 /* our reasoning, kept apart from the source: why it matters to the person, and how it connects to the offer */
 const reason = (r, f) =>
-  `<section class="rsn" aria-label="Our reasoning"><h3>Our reasoning</h3><dl><div>${pinIcon('y')}<dt>Why it matters to ${esc(first(r.p.name))}</dt><dd>${esc(f.m)}</dd></div><div>${pinIcon('y')}<dt>How it connects to what you sell</dt><dd>${esc(f.c)}</dd></div></dl><p class="hint">Razorpay hasn’t reported a problem with this.</p></section>`;
+  `<section class="rsn" aria-label="Our reasoning"><h3>Our reasoning</h3><dl><div>${pinIcon('y')}<dt>Why it matters to ${esc(nick(r))}</dt><dd>${esc(f.m)}</dd></div><div>${pinIcon('y')}<dt>How it connects to what you sell</dt><dd>${esc(f.c)}</dd></div></dl><p class="hint">This is our inference. The source doesn’t say it.</p></section>`;
 const prop = (r, f) =>
-  `<div class="prop"><p class="lab">Proposed opening</p><p class="ptx">${esc(DRAFT[dkey(r, f.id)][1][1][1])}</p>${b('redraft', 'Redraft from this finding', 'sec', f.id)}<p class="hint">${edited(r) ? 'Replaces your edited wording. You can undo it.' : 'Replaces the subject and body. You can undo it.'}</p></div>`;
+  `<div class="prop">${b('redraft', S.work === r.id ? 'Rewriting' : 'Rewrite using this finding', 'sec', f.id, S.work ? 'disabled' : '')}<p class="hint">${edited(r) ? 'Replaces your edited email. You can undo it.' : 'Replaces the subject and body. You can undo it.'} No new search.</p></div>`;
 function spans(r, s, e, click) {
   let out = '',
     p = s;
-  for (const c of [...r.d.cl].filter((c) => !c.gone && c.e > s && c.s < e).sort((x, y) => x.s - y.s)) {
+  for (const c of [...r.draft.cl].filter((c) => !c.gone && c.e > s && c.s < e).sort((x, y) => x.s - y.s)) {
     const a = Math.max(c.s, p),
       z = Math.min(c.e, e);
     if (z <= a) continue;
     out +=
-      esc(r.d.body.slice(p, a)) +
-      `<span class="cl ${c.t}${c.ok ? '' : ' bad'}${c.t === 'fact' && c.ok && S.open === r.used ? ' on' : ''}" data-cl="${c.t}"${click && c.t === 'fact' && c.ok ? ' data-act="ref"' : ''}>${esc(r.d.body.slice(a, z))}</span>`;
+      esc(r.draft.body.slice(p, a)) +
+      `<span class="cl ${c.t}${c.ok ? '' : ' bad'}${c.t === 'fact' && c.ok && S.open === r.used ? ' on' : ''}" data-cl="${c.t}"${click && c.t === 'fact' && c.ok ? ' data-act="ref"' : ''}>${esc(r.draft.body.slice(a, z))}</span>`;
     p = z;
   }
-  return out + esc(r.d.body.slice(p, e));
+  return out + esc(r.draft.body.slice(p, e));
 }
 function ref(r) {
   const c = fact(r);
@@ -277,26 +248,38 @@ function ref(r) {
     ? `<button type="button" class="ref" data-k="ref" data-own data-act="ref" data-fk="ref" aria-expanded="${S.open === r.used}" aria-label="Source 1. Show the passage behind this sentence">1</button>`
     : `<span class="ref bad" data-k="ref" data-own role="img" aria-label="Edited. Check wording">!</span>`;
 }
+/* Restoring may only touch the sentence itself. If its place is no longer clear, the user chooses to add it back instead. */
+const clearSpot = (r) => {
+  const c = fact(r);
+  if (!c || c.gone) return false;
+  const t = r.draft.body.slice(c.s, c.e);
+  return !t.includes('\n') && t.length <= c.x.length * 1.6 + 30;
+};
 const flag = (r) => {
   const c = fact(r);
-  return !c || c.ok || c.gone
-    ? ''
-    : `<div class="flag" data-k="flag"><b>Edited · Check wording</b> This sentence no longer links to a source. ${b('restore', 'Restore sentence', 'txt')}</div>`;
+  if (!c || c.ok) return '';
+  return `<div class="flag" data-k="flag">${
+    c.gone
+      ? `<b>Source removed.</b> The sentence with a source is no longer in this email. ${b('putback', 'Add it back', 'txt')}`
+      : clearSpot(r)
+        ? `<b>Edited. Check wording.</b> This sentence no longer links to a source. ${b('restore', 'Restore sentence', 'txt')}`
+        : `<b>Edited. Check wording.</b> We can’t tell which words replaced the sourced sentence. ${b('putback', 'Add the original as a new paragraph', 'txt')}`
+  }</div>`;
 };
 const editor = (r) =>
-  `<div class="ed" data-k="ed-${r.id}-${r.d.k}"><div class="mir" aria-hidden="true">${spans(r, 0, r.d.body.length)}\u200b</div>${ref(r)}<textarea id="body" data-fk="body" aria-label="Email body" spellcheck="true">${esc(r.d.body)}</textarea></div>`;
+  `<div class="ed" data-k="ed-${r.id}-${r.draft.k}"><div class="mir" aria-hidden="true">${spans(r, 0, r.draft.body.length)}\u200b</div>${ref(r)}<textarea id="body" data-fk="body" aria-label="Email body" spellcheck="true" maxlength="8000" ${S.work === r.id ? 'readonly' : ''}>${esc(r.draft.body)}</textarea></div>`;
 function reader(r, { under, side } = {}) {
   let pos = 0;
   const c = fact(r);
   return (
-    `<div class="rd" data-k="rd-${r.id}-${r.d.k}">` +
-    r.d.body
+    `<div class="rd" data-k="rd-${r.id}-${r.draft.k}">` +
+    r.draft.body
       .split('\n\n')
       .map((t) => {
         const s = pos,
           e = s + t.length;
         pos = e + 2;
-        const mine = r.d.cl.filter((x) => !x.gone && x.s < e && x.e > s),
+        const mine = r.draft.cl.filter((x) => !x.gone && x.s < e && x.e > s),
           f = mine.some((x) => x.t === 'fact');
         return `<div class="pp">${f ? ref(r) : ''}${side ? side(mine[0]) : ''}<p>${spans(r, s, e, 1)}</p>${f && under ? under() : ''}</div>`;
       })
@@ -304,10 +287,12 @@ function reader(r, { under, side } = {}) {
     '</div>'
   );
 }
+/* A text area, so a long subject wraps instead of running off a phone screen. Line breaks are removed. */
 const subj = (r) =>
-  `<label class="subj"><span>Subject</span><input id="subject" data-fk="subject" value="${esc(r.d.subject)}" autocomplete="off"></label>`;
+  `<label class="subj"><span>Subject</span><textarea id="subject" data-fk="subject" rows="1" maxlength="300" autocomplete="off" ${S.work === r.id ? 'readonly' : ''}>${esc(r.draft.subject)}</textarea></label>`;
+const empty = (r) => (S.msg ? `<p class="err" data-k="msg" role="alert">${esc(S.msg)}</p>` : '');
 const acts = (r) =>
-  `<div class="acts">${r.rev ? `<span class="ok">Reviewed</span>${b('unrev', 'Undo review', 'txt')}` : b('rev', 'Mark as reviewed', 'sec')}${b('copy', S.copy === 'ok' ? 'Email copied' : 'Copy email', 'pri' + (S.copy === 'ok' ? ' did' : ''))}</div>`;
+  `<div class="acts">${r.reviewed ? `<span class="ok">Reviewed</span>${b('unrev', 'Undo review', 'txt')}` : b('rev', 'Mark as reviewed', 'sec')}${b('copy', S.copy === 'ok' ? 'Email copied' : 'Copy email', 'pri' + (S.copy === 'ok' ? ' did' : ''))}</div>`;
 const copyfail = (r) =>
   S.copy !== 'fail'
     ? ''
@@ -317,82 +302,89 @@ const notice = (r) =>
     ? `<div class="notice" data-k="note"><span>${esc(S.note)}</span>${r.prev ? b('undo', 'Undo', 'txt') : ''}${b('dismiss', 'Dismiss', 'txt')}</div>`
     : '';
 const stat = (r) =>
-  `<span class="st${r.rev ? ' done' : ''}">${r.rev ? 'Reviewed by you' : status(r)}${edited(r) ? '. Edited by you' : ''}</span>`;
-const when = (r) => (live(r) ? `Sample research, ${S.play ? 'in progress' : 'paused'}` : `Sample research, ${esc(r.time)}`);
-const part = (r) =>
-  r.key === 'partial' && !live(r) ? '<p class="part">One page didn’t load. The draft uses the sources that did.</p>' : '';
+  `<span class="st${r.reviewed ? ' done' : ''}">${r.reviewed ? 'Reviewed by you' : status(r)}${edited(r) ? '. Edited by you' : ''}</span>`;
+const when = (r) => (live(r) ? 'Research in progress' : `Researched ${esc(r.time)}`);
+/* What was missing, when a draft was still possible without it */
+const part = (r) => {
+  const pg = r.events.filter((e) => e.g === 3 && e.bad).length,
+    q = r.events.filter((e) => e.g === 2 && e.bad).length;
+  const t = [pg && (pg > 1 ? `${pg} pages didn’t load.` : 'One page didn’t load.'), q && (q > 1 ? `${q} searches didn’t finish.` : 'One search didn’t finish.')].filter(Boolean).join(' ');
+  return t && r.status === 'review' ? `<p class="part">${t} The draft uses the sources that did.</p>` : '';
+};
+const counts = (r) => {
+  const n = (k) => Object.values(r.sources).filter((s) => s.state === k).length,
+    rp = Object.values(r.sources).filter((s) => rep(r, s.id)).length,
+    q = r.use.searches;
+  return [`${q} ${q === 1 ? 'search' : 'searches'}`, `${n('read')} ${n('read') === 1 ? 'page' : 'pages'} read`, n('bad') && `${n('bad')} unavailable`, rp && `${rp} ${rp === 1 ? 'repeat' : 'repeats'} grouped`].filter(Boolean).join(', ');
+};
 
 /* New research form */
 const fld = (id, label, opt, ph = '') =>
-  `<div class="f f-${id}"><label for="f-${id}">${label}${opt ? ' <i>optional</i>' : ''}</label><input id="f-${id}" data-form="${id}" data-fk="f-${id}" value="${esc(S.form[id])}" placeholder="${ph}" autocomplete="off" ${S.err[id] ? `aria-invalid="true" aria-describedby="e-${id}"` : ''}>${S.err[id] ? `<p class="err" id="e-${id}">${S.err[id]}</p>` : ''}</div>`;
+  `<div class="f f-${id}"><label for="f-${id}">${label}${opt ? ' <i>optional</i>' : ''}</label><input id="f-${id}" data-form="${id}" data-fk="f-${id}" value="${esc(S.form[id])}" placeholder="${ph}" maxlength="${{ title: 150, domain: 253 }[id] || 100}" autocomplete="off" ${S.err[id] ? `aria-invalid="true" aria-describedby="e-${id}"` : ''}>${S.err[id] ? `<p class="err" id="e-${id}">${S.err[id]}</p>` : ''}</div>`;
 const offerF = (label = 'What you sell') =>
-  `<div class="f f-offer"><label for="f-offer">${label}</label><textarea id="f-offer" data-form="offer" data-fk="f-offer" rows="2" placeholder="Say what your product does and who it helps" aria-describedby="h-offer" ${S.err.offer ? 'aria-invalid="true"' : ''}>${esc(S.form.offer)}</textarea>${S.err.offer ? `<p class="err">${S.err.offer}</p>` : ''}<p class="hint" id="h-offer">Preface uses a finding only if it connects to this.</p></div>`;
-const goHint = () =>
-  match(S.form)
-    ? `Plays the recorded sample for ${esc(S.form.name.trim())}. No email is sent.`
-    : 'Reads public pages. If a finding fits, it also writes a draft. No email is sent.';
+  `<div class="f f-offer"><label for="f-offer">${label}</label><textarea id="f-offer" data-form="offer" data-fk="f-offer" rows="2" placeholder="Say what your product does and who it helps" maxlength="600" aria-describedby="h-offer${S.err.offer ? ' e-offer' : ''}" ${S.err.offer ? 'aria-invalid="true"' : ''}>${esc(S.form.offer)}</textarea>${S.err.offer ? `<p class="err" id="e-offer">${S.err.offer}</p>` : ''}<p class="hint" id="h-offer">Preface uses a finding only if it connects to this.</p></div>`;
 const go = () =>
-  `<div class="go"><button type="submit" class="b pri big" data-fk="go">Research prospect</button><p class="hint">${goHint()}</p></div>`;
+  `<div class="go"><button type="submit" class="b pri big" data-fk="go" ${S.send ? 'aria-disabled="true"' : ''}>${S.send ? 'Starting research' : 'Research prospect'}</button><p class="hint">Reads public pages. If a finding fits, it also writes a draft. No email is sent.</p></div>`;
 const unk = () =>
-  S.unk
-    ? `<div class="warn" data-k="unk" role="alert"><p>Live research isn’t connected yet, so only the examples above can run. Your details are still here.</p></div>`
-    : '';
+  S.fail ? `<div class="warn" data-k="unk" role="alert"><p>${esc(S.fail.message)}</p>${S.fail.id ? `<div class="row">${b('openrun', 'Open that research', 'sec', S.fail.id)}</div>` : ''}</div>` : '';
+const filled = () => Object.values(S.form).some((v) => v.trim());
+const formBar = () => (S.before ? `<p class="bk">Your previous details were replaced. ${b('unload', 'Undo', 'txt')}</p>` : filled() ? `<p class="bk">${b('wipe', 'Clear form', 'txt')}</p>` : '');
 const exs = () =>
   `<div class="exs"><span class="lab">Load an example</span>${EX.map(([id, n, t]) => b('load', `${n}<small>${t}</small>`, 'ex' + (storyOf(S.form) === id ? ' on' : ''), id, `aria-pressed="${storyOf(S.form) === id}"`)).join('')}</div>`;
+
 /* Stage details, one per stage */
+const srcLine = (r, s) => `<li>${esc(r.sources[s].title)}`;
 function detail(r, g) {
   const list = evs(r)
       .map((e, i) => ({ e, i }))
       .filter((x) => x.e.g === g),
     st = stageState(r, g);
   if (g === 8)
-    return r.d
+    return r.draft
       ? `<p class="dh">Read the draft, check its source, then copy it. Nothing is sent from Preface.</p>`
-      : `<p class="dh">No draft to review. ${esc(gist(r))}.</p>`;
-  if (st === 'off') return `<p class="dh">Not reached. Research stopped at “${STAGES[stageNow(r)]}”.</p>`;
-  if (!list.some((x) => x.i <= r.step)) return `<p class="dh">Not started yet.</p>`;
+      : `<p class="dh">${live(r) ? 'Not started yet.' : `No draft to review. ${esc(gist(r))}.`}</p>`;
+  if (!list.length) return `<p class="dh">${st === 'off' ? `Not reached. Research stopped at “${STAGES[stageNow(r)]}”.` : st === 'stop' ? esc(gist(r)) + '.' : 'Not started yet.'}</p>`;
+  const spare = g === 3 ? Object.values(r.sources).filter((s) => s.state === 'skip') : [];
   return (
     list
-      .filter((x) => x.i <= r.step)
       .map(({ e, i }) => {
         const on = i === r.step;
         const body = on
-          ? `<p class="di">${esc(e.now)}</p>`
+          ? `<p class="di">${esc(e.now)}</p>${e.ss ? `<ul class="hits">${e.ss.map((s) => srcLine(r, s) + '</li>').join('')}</ul>` : ''}`
           : e.hits
-            ? `<p class="do${e.bad ? ' bad' : ''}">${esc(e.out)}</p><ul class="hits">${e.hits.map((s) => `<li>${esc(SOURCES[s].title)}${e.dup.includes(s) ? ' <em>Repeat, grouped</em>' : ''}</li>`).join('')}</ul>`
+            ? `<p class="do${e.bad ? ' bad' : ''}">${esc(e.out)}</p>${e.hits.length ? `<ul class="hits">${e.hits.map((s) => srcLine(r, s) + (e.dup.includes(s) ? ' <em>Repeat, grouped</em>' : '') + '</li>').join('')}</ul>` : ''}`
             : e.list
               ? `<p class="do">${esc(e.out)}</p><ul class="hits">${e.list.map((q) => `<li>“${esc(q)}”</li>`).join('')}</ul>`
               : `<p class="do${e.bad ? ' bad' : ''}">${esc(e.out)}</p>`;
-        return `<div class="de" data-k="de${i}"><p class="dw">${e.q ? '“' + esc(e.q) + '”' : esc(e.s ? SOURCES[e.s].title : e.what)}</p><p class="dy">${esc(e.why)}</p>${body}${e.s && !on ? open(e.s) : ''}</div>`;
+        return `<div class="de" data-k="de${i}"><p class="dw">${e.q ? '“' + esc(e.q) + '”' : esc(e.s ? r.sources[e.s].title : e.what)}</p><p class="dy">${esc(e.why)}</p>${body}${e.s && !on ? open(r, e.s) : ''}</div>`;
       })
       .join('') +
+    (spare.length ? `<div class="de" data-k="de-spare"><p class="dw">Found but not opened</p><p class="dy">Other pages looked more relevant</p><ul class="hits">${spare.map((s) => srcLine(r, s.id) + '</li>').join('')}</ul></div>` : '') +
     (g === 5 && oOn(r)
       ? `<ul class="cmpl">${known(r)
-          .map((f) => `<li><p class="cn"><b>${esc(f.name)}</b> ${dec(r, f)}</p>${yn(r, f)}</li>`)
+          .map((f) => `<li><p class="cn"><b>${esc(f.name)}</b> ${dec(r, f)}</p>${yn(r, f)}${f.id === r.used ? '' : `<p class="dy">${esc(f.why)}</p>`}</li>`)
           .join('')}</ul>`
       : '')
   );
 }
 /* Everything known about one source */
 function srcDetail(r, s) {
-  const S_ = SOURCES[s],
+  const S_ = r.sources[s],
     st = sst(r, s),
-    via = evs(r).filter((e, i) => i < r.step && e.hits?.includes(s)),
-    fs = known(r).filter((f) => f.s === s);
-  return `<div class="sd" data-k="sd-${s}"><h3>${esc(S_.title)}</h3><p class="dy">${esc(S_.pub)}. ${esc(S_.long)}.</p>${via.length ? `<p class="dy">Found by ${via.map((e) => '“' + esc(e.q) + '”').join(' and ')}${via.length > 1 ? '. Counted once.' : '.'}</p>` : ''}${st === 'bad' ? '<p class="do bad">Page didn’t load.</p>' : st === 'reading' ? '<p class="di">Reading now</p>' : ''}
-  ${fs.map((f) => `<div class="sf" data-k="sf-${f.id}"><p class="cn"><b>${esc(f.name)}</b> ${dec(r, f)}</p><p class="said">${esc(f.said)}</p><blockquote>${quote(f)}</blockquote>${oOn(r) && f.st === 'fits' ? reason(r, f) : yn(r, f) + (oOn(r) ? `<p class="why"><b>Our reasoning</b> ${esc(f.why)}</p>` : '')}${r.d && f.st === 'fits' && f.id !== r.used ? prop(r, f) : ''}</div>`).join('')}<div class="row">${open(s)}${b('src', 'Close source', 'txt', s)}</div></div>`;
+    via = r.events.filter((e) => e.hits?.includes(s)),
+    fs = pOn(r) ? known(r).filter((f) => f.s === s) : [];
+  return `<div class="sd" data-k="sd-${s}"><h3>${esc(S_.title)}</h3><p class="dy">${esc(S_.pub)}. ${esc(S_.long)}.</p>${S_.kept ? `<p class="dy">Saved from your research on ${esc(r.from.time)}.</p>` : via.length ? `<p class="dy">Found by ${via.map((e) => '“' + esc(e.q) + '”').join(' and ')}${via.length > 1 ? '. Counted once.' : '.'}</p>` : ''}${S_.also?.length ? `<p class="dy">The same story appeared on ${S_.also.length} other ${S_.also.length > 1 ? 'pages' : 'page'}. Counted once.</p>` : ''}${st === 'bad' ? '<p class="do bad">Page didn’t load.</p>' : st === 'reading' ? '<p class="di">Reading now</p>' : st === 'found' ? `<p class="dy">${esc(S_.note || 'Not opened yet.')}</p>` : pOn(r) && !fs.length ? '<p class="dy">Nothing on this page was useful for this draft.</p>' : ''}
+  ${fs.map((f) => `<div class="sf" data-k="sf-${f.id}"><p class="cn"><b>${esc(f.name)}</b> ${dec(r, f)}</p><p class="said">${esc(f.said)}</p><blockquote>${quote(f)}</blockquote>${oOn(r) && f.st === 'fits' ? reason(r, f) : yn(r, f) + (oOn(r) ? `<p class="why"><b>Our reasoning</b> ${esc(f.why)}</p>` : '')}${r.draft && f.st === 'fits' && f.id !== r.used ? prop(r, f) : ''}</div>`).join('')}<div class="row">${open(r, s)}${b('src', 'Close source', 'txt', s)}</div></div>`;
 }
 const nowBlock = (r) => {
-  const ev = evs(r),
-    e = ev[r.step],
-    last = ev[r.step - 1],
-    bad = ev.slice(0, r.step).find((x) => x.bad),
-    nx = ev.slice(r.step).find((x) => x.g > e.g);
+  const e = r.pending,
+    last = r.events.at(-1),
+    bad = r.events.find((x) => x.bad && x.g < 4);
   return {
-    now: e.now,
-    last: last ? (last.s ? SOURCES[last.s].short + '. ' : '') + last.out + (/\.$/.test(last.out) ? '' : '.') : 'Nothing finished yet.',
-    next: nx ? STAGES[nx.g] : OUT[r.key] === 'review' ? STAGES[8] : 'Your decision',
-    bad: bad ? 'One page didn’t load. Research is continuing without it.' : '',
+    now: e?.now || 'Saving the result',
+    last: last ? (last.s ? r.sources[last.s].label.replace(/[….]$/, '') + '. ' : '') + last.out + (/[.…]$/.test(last.out) ? '' : '.') : 'Nothing finished yet.',
+    next: STAGES[(e?.g ?? 7) + 1],
+    bad: r.hang ? 'The free model service is busy. Research will continue in a moment.' : S.lost ? 'Connection lost. Research will continue when you’re back online.' : bad ? `${bad.g === 2 ? 'One search didn’t finish' : 'One page didn’t load'}. Research is continuing without it.` : '',
   };
 };
 const nnl = (r) => {
@@ -400,47 +392,58 @@ const nnl = (r) => {
   return `<dl class="nnl" aria-live="off"><div class="n1"><dt>Now</dt><dd data-k="n${r.step}">${esc(n.now)}</dd></div><div><dt>Last result</dt><dd>${esc(n.last)}</dd></div><div><dt>Next</dt><dd>${n.next}</dd></div></dl>${n.bad ? `<p class="part">${n.bad}</p>` : ''}`;
 };
 
-/* Stops: what happened, and what the rep can do */
+/* Stops: what happened, and what the rep can do. A service problem never reads as a verdict on the prospect. */
+function WHY(r) {
+  const { service, why, read, stage } = r.stop,
+    what = service === 'Tavily' ? (stage === 3 ? 'Reading pages' : 'Search') : service === 'Groq' ? { 1: 'Planning', 4: 'Comparing findings', 6: 'Writing', 7: 'Checking the draft' }[stage] || 'The model service' : 'Research';
+  const h = {
+    timeout: `${what} timed out`, network: `${what} couldn’t connect`, limit: `${what} hit a free usage limit`, budget: 'The free search allowance is used up', runbudget: 'This run reached its search limit',
+    setup: 'Live research isn’t set up correctly', malformed: `${what} returned an answer we couldn’t use`, unreadable: 'None of the pages could be opened',
+  }[why] || `${what} didn’t finish`;
+  const p = read ? `${read} ${read === 1 ? 'page was' : 'pages were'} read and saved. We can’t say yet whether a finding fits.` : 'No pages were read, so we can’t say whether a finding would fit.';
+  return { h, p, again: !['budget', 'runbudget', 'setup'].includes(why) };
+}
 function stop(r) {
-  const o = outc(r);
+  const o = r.status,
+    s = r.stop,
+    who = esc(r.p.name),
+    ed = (x) => b('editp', 'Edit prospect', 'sec', x);
   if (o === 'confirm')
-    return {
-      h: 'Razorpay lists Khilan as Chief Product Officer. Use this title?',
-      p: 'Drafting is paused until the title is settled.',
-      x: `<dl class="ttl"><div><dt>You entered</dt><dd>${esc(r.p.title)}</dd><dd class="tb">Matches the 2025 announcement’s previous title. ${open('cpo')}</dd></div><div><dt>Razorpay lists</dt><dd>${CPO}</dd><dd class="tb">From the leadership page. ${open('lead')}</dd></div></dl>`,
-      a: b('usecur', 'Use current title', 'pri') + b('editp', 'Edit prospect', 'sec', 'x'),
-    };
+    return s.moved
+      ? { h: `${who} may now work at ${esc(s.moved)}`, p: 'Drafting is paused. Research on a new employer needs its own search.', x: `<dl class="ttl"><div><dt>You entered</dt><dd>${esc(r.p.company)}</dd></div><div><dt>The page says</dt><dd>${esc(s.moved)}${s.current ? `, ${esc(s.current)}` : ''}</dd><dd class="tb">From ${esc(r.sources[s.src].pub)}. ${esc(r.sources[s.src].long)}. ${open(r, s.src)}</dd></div></dl>`, a: b('editmove', 'Research them there', 'pri') + ed('x') }
+      : {
+          h: `${esc(r.sources[s.src].pub)} lists ${esc(nick(r))} as ${esc(s.current)}. Use this title?`,
+          p: 'Drafting is paused until the title is settled.',
+          x: `<dl class="ttl"><div><dt>You entered</dt><dd>${esc(s.entered)}</dd><dd class="tb">${s.past ? `Appears as an earlier title. ${open(r, s.past)}` : 'We found no current page with this title.'}</dd></div><div><dt>Current page lists</dt><dd>${esc(s.current)}</dd><dd class="tb">From ${esc(r.sources[s.src].label)}. ${esc(r.sources[s.src].long)}. ${open(r, s.src)}</dd></div></dl>`,
+          a: b('usecur', 'Use current title', 'pri', '', S.work ? 'disabled' : '') + ed('x'),
+        };
   if (o === 'hold')
-    return {
-      h: 'Outreach on hold',
-      p: 'The sources cover payment tools. We found no link to loading-dock scheduling.',
-      x: '<p class="hint">No draft was written. Change the offer if something else you sell fits Khilan’s work.</p>',
-      a: b('editoffer', 'Edit offer', 'pri', 'x') + b('new', 'Research someone else', 'sec', 'x'),
-    };
-  if (o === 'failed')
-    return {
-      h: 'Search timed out. Your details are still here.',
-      p: 'No pages were read, so we can’t say whether a finding would fit.',
-      x: '',
-      a: b('retry', 'Retry search', 'pri') + b('editp', 'Edit prospect', 'sec', 'x'),
-    };
-  if (o === 'who')
-    return {
-      h: 'Which S. Kumar do you mean?',
-      p: 'Razorpay’s leadership page lists Shashank Kumar, but an initial isn’t enough to confirm him.',
-      x: `<form class="who" data-fid="who" novalidate><div class="f"><label for="w-title">Job title</label><input id="w-title" data-who="title" data-fk="w-title" value="${esc(S.who.title)}" autocomplete="off"></div><div class="f"><label for="w-domain">Company domain</label><input id="w-domain" data-who="domain" data-fk="w-domain" value="${esc(S.who.domain)}" autocomplete="off"></div>${S.whoErr ? `<p class="err" role="alert">${S.whoErr}</p>` : ''}<div class="row"><button class="b pri" data-fk="whogo">Check again</button>${b('editp', 'Edit prospect', 'sec', 'x')}</div></form>`,
-      a: '',
-    };
+    return { h: 'Outreach on hold', p: esc(s.gap), x: `<p class="hint">No draft was written. We checked ${counts(r)}. Change the offer if something else you sell fits ${esc(nick(r))}’s work.</p>`, a: b('editoffer', 'Edit offer', 'pri', 'x') + b('fresh', 'Research someone else', 'sec', 'x') };
+  if (o === 'failed') {
+    const w = WHY(r);
+    return { h: `${w.h}. Your details are still here.`, p: w.p, x: '', a: (w.again ? b('retry', s.read ? 'Continue research' : 'Try again', 'pri', '', S.work ? 'disabled' : '') : '') + ed('x') };
+  }
+  if (o === 'stopped') return { h: 'You stopped this research', p: 'Everything found so far is saved. Nothing more will be searched unless you continue.', x: '', a: b('retry', 'Continue research', 'pri', '', S.work ? 'disabled' : '') + ed('x') };
+  return {
+    h: `We couldn’t confirm ${who} at ${esc(r.p.company)}`,
+    p: esc(s.note),
+    x: `<p class="hint">A current job title or the company’s website usually settles it. Checking again runs new searches.</p><form class="who" data-fid="who" novalidate><div class="f"><label for="w-title">Job title</label><input id="w-title" data-who="title" data-fk="w-title" maxlength="150" value="${esc(S.who.title)}" autocomplete="off"></div><div class="f"><label for="w-domain">Company domain</label><input id="w-domain" data-who="domain" data-fk="w-domain" maxlength="253" value="${esc(S.who.domain)}" autocomplete="off"></div>${S.whoErr ? `<p class="err" role="alert">${esc(S.whoErr)}</p>` : ''}<div class="row"><button class="b pri" data-fk="whogo">Check again</button>${ed('x')}</div></form>`,
+    a: '',
+  };
 }
 const stopBox = (r) => {
   const s = stop(r);
-  return `<section class="stop" data-k="stop-${r.key}"><h2 tabindex="-1">${s.h}</h2><p>${s.p}</p>${s.x}${s.a ? `<div class="row">${s.a}</div>` : ''}</section>`;
+  return `<section class="stop" data-k="stop-${r.status}"><h2 tabindex="-1">${s.h}</h2><p>${s.p}</p>${s.x}${s.a ? `<div class="row">${s.a}</div>` : ''}${S.msg ? `<p class="err" role="alert">${esc(S.msg)}</p>` : ''}</section>`;
 };
 const back = () => (run() ? `<p class="bk">${b('torun', `Back to ${esc(run().p.name)}’s research`, 'txt')}</p>` : '');
 const histNote = () =>
-  `<p class="hint">${S.extra.length || S.empty ? 'Runs you start here are sample research.' : 'Sample runs.'} Kept in this browser for up to 24 hours.</p>`;
+  `<p class="hint">Only this browser can open these runs. Each one is deleted after 24 hours. ${S.ask ? `Delete all ${S.runs.length} now? ${b('clearyes', 'Delete history', 'txt')} ${b('clearno', 'Keep it', 'txt')}` : b('clearask', 'Clear history', 'txt')}</p>${S.msg ? `<p class="err" role="alert">${esc(S.msg)}</p>` : ''}`;
 const histEmpty = () =>
-  `<div class="he"><h1 tabindex="-1">History</h1><p>Your research will appear here after your first run.</p>${b('new', 'New research', 'pri', 'e')}</div>`;
+  S.load === 'ok'
+    ? `<div class="he"><h1 tabindex="-1">History</h1><p>Your research will appear here after your first run.</p>${b('new', 'New research', 'pri', 'e')}</div>`
+    : S.load === 'wait'
+      ? `<div class="he"><h1 tabindex="-1">History</h1><p>Loading your saved research.</p></div>`
+      : `<div class="he"><h1 tabindex="-1">History</h1><p>We couldn’t load your saved research. Check your connection.</p>${b('reload', 'Try again', 'pri')}</div>`;
 
 /* ---------- Render ---------- */
 let last = '';
@@ -448,7 +451,7 @@ function render() {
   sync();
   const app = $('#app'),
     r = run(),
-    kind = S.view === 'run' ? (live(r) ? 'running' : OUT[r.key] === 'review' ? 'review' : 'stop') : S.view;
+    kind = S.view === 'run' && !r ? 'history' : S.view === 'run' ? (live(r) ? 'running' : r.status === 'review' ? 'review' : 'stop') : S.view;
   const a = document.activeElement,
     fk = app.contains(a) ? a.dataset.fk : null,
     key = [S.view, S.cur, kind, S.view === 'run' ? S.tab : ''].join();
@@ -477,6 +480,13 @@ function lay() {
     cl = ed && $('.mir .cl.fact', ed),
     rf = ed && $('.ref', ed);
   if (rf && cl) rf.style.top = cl.offsetTop + 'px';
+  const sj = $('#subject', app);
+  if (sj && (sj.value !== sj.seen || sj.offsetWidth !== sj.wide)) {
+    sj.style.height = 'auto';
+    sj.style.height = sj.scrollHeight + 'px';
+    sj.seen = sj.value;
+    sj.wide = sj.offsetWidth;
+  }
 }
 function kick(ms = 750) {
   until = performance.now() + ms;
@@ -493,55 +503,22 @@ const say = (m) => {
   l.textContent = '';
   setTimeout(() => (l.textContent = m), 30);
 };
+/* This tab remembers the unfinished form and which screen was open. Research itself is saved on the server. */
 let st = 0;
 const save = () => {
   clearTimeout(st);
-  st = setTimeout(() => {
-    try {
-      localStorage.setItem(KEY, JSON.stringify({ ...S, play: 0, copy: '', savedAt: Date.now() }));
-    } catch {}
-  }, 150);
+  st = setTimeout(keep, 150);
 };
-
-/* ---------- Sample playback ---------- */
-let timer = 0;
-function beat(r) {
-  const e = evs(r)[r.step];
-  return calm.matches ? 900 : { 0: 1100, 1: 1300, 2: 1200, 3: 1250, 4: 1700, 5: 2300, 6: 1700, 7: 1600 }[e.g];
-}
-function playOn() {
-  clearTimeout(timer);
-  const r = run();
-  if (!S.play || S.view !== 'run' || !r || !live(r)) {
-    if (!r || !live(r)) S.play = 0;
-    return;
-  }
-  timer = setTimeout(() => {
-    const r = run();
-    if (!S.play || !r || !live(r)) return;
-    stepOne(r);
-    render();
-    playOn();
-  }, beat(r));
-}
-function stepOne(r) {
-  r.step++;
-  if (live(r)) say(evs(r)[r.step].now);
-  else settle(r);
-}
-function settle(r) {
-  finish(r);
-  S.play = 0;
-  S.stage = null;
-  S.src = null;
-  S.tab = OUT[r.key] === 'review' ? 'draft' : 'research';
-  S.open = r.d ? r.used : null;
-  say(status(r) + '. ' + gist(r));
+function keep() {
+  try {
+    const { view, cur, tab, form, before, ex, from, key } = S;
+    sessionStorage.setItem(KEY, JSON.stringify({ view, cur, tab, form, before, ex, from, key }));
+  } catch {}
 }
 
 /* ---------- Editing: links follow their sentence and drop when its wording changes ---------- */
 function edit(r, n) {
-  const d = r.d,
+  const d = r.draft,
     a = d.body;
   if (a === n) return;
   let p = 0;
@@ -574,181 +551,115 @@ function edit(r, n) {
   }
 }
 function touched(r, was) {
-  if (r.rev) {
-    r.rev = false;
+  if (r.reviewed) {
+    r.reviewed = false;
     say('Review cleared because the draft changed.');
   } else if (was && !linked(r)) say('Edited. Check wording. This sentence no longer links to a source.');
   if (S.open === r.used && !linked(r)) S.open = null;
-  S.copy = '';
+  S.copy = S.msg = '';
+  later(r);
 }
-/* Which recorded sample a form matches, if any. Anything else stays the user's own input and is never swapped for a sample. */
-function match(f) {
-  const n = f.name.trim().toLowerCase(),
-    t = f.title.trim().toLowerCase(),
-    d = f.domain
-      .trim()
-      .toLowerCase()
-      .replace(/^(https?:\/\/)?(www\.)?/, '')
-      .replace(/\/$/, ''),
-    o = f.offer.trim();
-  if (!/^razorpay( software)?$/.test(f.company.trim().toLowerCase()) || (d && d !== 'razorpay.com')) return null;
-  if (n === 'khilan haria') {
-    if (t === OLD.toLowerCase() && o === OFFER) return 'conflict';
-    if (t && t !== 'chief product officer' && t !== 'cpo') return null;
-    return o === OFFER ? 'khilan' : o === DOCK ? 'hold' : null;
-  }
-  if (n === 'shashank kumar' && o === OFFER && (!t || /founder|managing|^md\b/.test(t))) return 'shashank';
-  return n === 's. kumar' && o === OFFER ? 'ambiguous' : null;
+/* Which example the form still matches exactly, if any */
+const same = (a, b_) => a.trim().toLowerCase() === b_.toLowerCase();
+const storyOf = (f) => EX.find((e) => Object.keys(f).every((k) => same(f[k], e[3][k])))?.[0] || null;
+/* A new person or company can't keep details that came from an example */
+function dropSample() {
+  const x = S.ex && P(S.ex);
+  if (!x) return;
+  const co = !same(S.form.company, x.company),
+    who = !same(S.form.name, x.name);
+  if (!co && !who) return;
+  if (S.form.title === x.title) S.form.title = '';
+  if (co && S.form.domain === x.domain) S.form.domain = '';
+  S.ex = null;
 }
-const storyOf = (f) => {
-  const k = match(f);
-  return EX.some((e) => e[0] === k) ? k : null;
-};
-const clear = () => Object.assign(S, { open: null, src: null, stage: null, editing: 0, note: '', copy: '', whoErr: '' });
-function begin(key, p, step = 0) {
-  const r = mkRun(key, p, step);
-  S.extra.unshift(r);
-  S.cur = r.id;
-  S.view = 'run';
-  S.tab = 'research';
-  clear();
-  S.empty = 0;
-  S.play = 1;
-  return r;
-}
+const clear = () => Object.assign(S, { open: null, src: null, stage: null, editing: 0, note: '', msg: '', copy: '', whoErr: '', ask: 0 });
 function show(r) {
+  flush();
   S.cur = r.id;
   S.view = 'run';
   clear();
-  S.tab = OUT[r.key] === 'review' && !live(r) ? 'draft' : 'research';
-  S.open = r.d && linked(r) ? r.used : null;
-}
-function goTo(k) {
-  S.block = 0;
-  S.play = 0;
-  S.empty = 0;
-  clear();
-  const h = (key) => S.hist.find((r) => r.key === key && !live(r)) || S.extra.find((r) => r.key === key && !live(r));
-  if (k === 'new') {
-    S.view = 'new';
-    S.form = blank();
-    S.err = {};
-    S.unk = 0;
-    return;
-  }
-  if (k === 'history') {
-    S.view = 'history';
-    return;
-  }
-  if (k === 'empty') {
-    S.view = 'history';
-    S.empty = 1;
-    S.extra = [];
-    S.cur = null;
-    return;
-  }
-  if (k === 'running') {
-    begin('khilan', P('khilan'));
-    return;
-  }
-  if (k === 'ambiguous' || k === 'partial') {
-    let r = h(k);
-    if (!r) {
-      r = mkRun(
-        k,
-        k === 'partial' ? P('khilan') : { name: 'S. Kumar', company: 'Razorpay', title: '', domain: '', offer: OFFER },
-        null,
-        k === 'partial' ? '31 Dec 2026, 16:12' : '31 Dec 2026, 15:50',
-      );
-      S.hist.push(r);
-    }
-    show(r);
-    return;
-  }
-  let r = h(k === 'copyfail' ? 'khilan' : k);
-  if (!r) {
-    r = mkRun(k, k === 'hold' ? { ...P('khilan'), offer: DOCK } : P(k === 'conflict' ? 'conflict' : 'khilan'), null, '31 Dec 2026, 16:31');
-    S.hist.push(r);
-  }
-  show(r);
-  if (k === 'copyfail') {
-    S.block = 1;
-    S.copy = 'fail';
-    S.open = null;
-  }
+  S.who = { title: r.p.title, domain: r.p.domain };
+  S.tab = r.status === 'review' ? 'draft' : 'research';
+  S.open = r.draft && linked(r) ? r.used : null;
 }
 
 /* ---------- Actions ---------- */
 let focusOn = null,
   flashOn = 0;
+const replace = (form, ex = null) => {
+  if (filled() && !storyOf(S.form) && JSON.stringify(S.form) !== JSON.stringify(form)) S.before = { form: S.form, ex: S.ex, from: S.from };
+  Object.assign(S, { form, ex, from: null, err: {}, fail: null, key: null });
+};
 const ACT = {
   theme: () => {
     S.dark = !S.dark;
+    try {
+      localStorage.setItem(KEY + '-theme', S.dark ? 'dark' : 'light');
+    } catch {}
     say((S.dark ? 'Dark' : 'Light') + ' theme on.');
   },
-  pause: () => {
-    S.play = !S.play;
-    say(S.play ? 'Playing.' : 'Paused.');
-  },
-  skip: () => {
-    const r = run();
-    if (!r || !live(r)) return;
-    r.step = evs(r).length;
-    settle(r);
-  },
+  /* The form keeps whatever was typed. Only Clear form, or starting a run, empties it. */
   new: () => {
+    flush();
     S.view = 'new';
-    S.form = blank();
-    S.err = {};
-    S.unk = 0;
-    S.play = 0;
     S.src = null;
+    S.msg = '';
+  },
+  fresh: () => {
+    ACT.new();
+    replace(blank());
+    focusOn = 'f-name';
   },
   history: () => {
+    flush();
     S.view = 'history';
-    S.play = 0;
+    S.ask = 0;
+    S.msg = '';
+    if (S.load === 'fail') boot();
   },
+  reload: () => boot(),
   torun: () => {
     if (run()) S.view = 'run';
   },
   load: (v) => {
-    S.form = P(v);
-    S.err = {};
-    S.unk = 0;
+    replace(P(v), v);
     say('Example loaded. Research has not started.');
+  },
+  unload: () => {
+    Object.assign(S, S.before, { before: null, err: {}, fail: null, key: null });
+    say('Your previous details are back.');
+  },
+  wipe: () => {
+    replace(blank());
+    focusOn = 'f-name';
+    say('Form cleared.');
   },
   heroplay: () => {
     S.src = null;
     animate(S.story ? 'flow' : 'intro');
   },
   editp: () => {
-    S.form = { ...run().p };
-    S.src = null;
-    S.err = {};
-    S.unk = 0;
-    S.view = 'new';
-    S.play = 0;
+    const r = run();
+    ACT.new();
+    replace({ ...r.p });
+    S.from = r.id;
     focusOn = 'f-name';
   },
   editoffer: () => {
     ACT.editp();
     focusOn = 'f-offer';
   },
-  usecur: () => {
-    const r = run(),
-      i = evs(r).length;
-    begin('khilan', { ...r.p, title: CPO }, i);
-    say('Title updated. Research continues.');
-  },
-  retry: () => {
-    begin('khilan', run().p);
-    say('Search restarted.');
-  },
-  again: () => {
+  editmove: () => {
     const r = run();
-    begin(r.key, r.p);
-    say('New research started. The earlier result stays in History.');
+    ACT.new();
+    replace({ ...r.p, company: r.stop.moved, title: r.stop.current || '', domain: '' });
+    focusOn = 'go';
   },
+  usecur: () => ask('confirm', 'Title updated. Research continues.'),
+  retry: () => ask('retry', 'Research continues.'),
+  halt: () => ask('stop', 'Research stopped.'),
+  again: () => start_({ ...run().p }, null),
   tab: (v) => {
     S.tab = v;
     S.src = null;
@@ -757,20 +668,14 @@ const ACT = {
     const g = +v;
     S.stage = S.stage === g ? null : g;
     S.src = null;
-    if (S.play && S.stage !== null) {
-      S.play = 0;
-      say('Paused so you can read this step.');
-    }
   },
   follow: () => {
     S.stage = null;
     S.src = null;
-    if (run() && live(run())) S.play = 1;
   },
   src: (v) => {
     S.src = S.src === v ? null : v;
     S.stage = null;
-    if (S.play && S.src) S.play = 0;
   },
   open: (v) => {
     S.open = S.open === v ? null : v;
@@ -779,36 +684,47 @@ const ACT = {
     const r = run();
     S.open = S.open === r.used ? null : r.used;
     S.src = null;
-    if (S.open) {
-      say('Passage open.');
-    }
+    if (S.open) say('Passage open.');
   },
   back: () => {
     flashOn = 1;
   },
-  redraft: (v) => {
+  redraft: async (v) => {
     const r = run();
-    r.prev = { used: r.used, d: r.d, rev: r.rev };
-    r.used = v;
-    r.d = mkDraft(dkey(r, v));
-    r.rev = false;
-    Object.assign(S, {
-      open: v,
-      src: null,
-      copy: '',
-      editing: 0,
-      tab: 'draft',
-      note: 'Redrafted from the ' + low(fnd(r, v).name) + ' finding.',
-    });
+    if (S.work) return;
+    S.work = r.id;
+    S.msg = '';
+    render();
+    say('Rewriting the email from saved sources.');
+    await flush();
+    const x = await api('POST', `/${r.id}/redraft`, { finding: v });
+    S.work = null;
+    if (x.run) merge(x.run, 1);
+    if (S.cur !== r.id || S.view !== 'run') return;
+    const n = run();
+    if (!x.run || n.used !== v) {
+      S.msg = x.error?.message || 'The email wasn’t rewritten. Try again.';
+      return;
+    }
+    Object.assign(S, { open: v, src: null, copy: '', editing: 0, tab: 'draft', note: `Rewritten using the “${fnd(n, v).name}” finding.` });
     focusOn = 'undo:';
     say(S.note);
   },
-  undo: () => {
+  undo: async () => {
     const r = run();
-    Object.assign(r, r.prev);
-    r.prev = null;
+    if (S.work) return;
+    S.work = r.id;
+    await flush();
+    const x = await api('PUT', `/${r.id}/draft`, { undo: 1 });
+    S.work = null;
+    if (!x.run) {
+      S.msg = x.error?.message || 'We couldn’t undo that. Try again.';
+      return;
+    }
+    merge(x.run, 1);
+    if (S.cur !== r.id) return;
     S.note = '';
-    S.open = linked(r) ? r.used : null;
+    S.open = linked(run()) ? run().used : null;
     focusOn = 'copy:';
     say('Previous draft restored.');
   },
@@ -823,28 +739,53 @@ const ACT = {
     S.editing = 0;
     focusOn = 'edit:';
   },
-  rev: () => {
-    run().rev = true;
+  rev: async () => {
+    const r = run();
+    if (blocked(r)) return;
+    await flush();
+    const x = await put(r, { reviewed: true, mark: 1 });
+    if (!x.run) {
+      S.msg = x.error?.message || 'We couldn’t save your review. Try again.';
+      return;
+    }
+    // Only if nothing was typed while it saved
+    if (!r.dirty) r.reviewed = x.run.reviewed;
     focusOn = 'unrev:';
     say('Marked as reviewed.');
   },
-  unrev: () => {
-    run().rev = false;
+  unrev: async () => {
+    const r = run();
+    r.reviewed = false;
+    later(r);
     focusOn = 'rev:';
     say('Review removed.');
   },
   restore: () => {
     const r = run(),
       c = fact(r);
-    edit(r, r.d.body.slice(0, c.s) + c.x + r.d.body.slice(c.e));
-    r.rev = false;
+    if (!clearSpot(r)) return ACT.putback();
+    edit(r, r.draft.body.slice(0, c.s) + c.x + r.draft.body.slice(c.e));
+    r.reviewed = false;
     S.open = r.used;
+    later(r);
     say('Original sentence restored with its source.');
+  },
+  /* Adds the sentence as its own paragraph after the greeting. Every other character stays as it was. */
+  putback: () => {
+    const r = run(),
+      c = fact(r),
+      at = r.draft.body.indexOf('\n\n');
+    c.gone = 1;
+    edit(r, at < 0 ? c.x + (r.draft.body ? '\n\n' + r.draft.body : '') : r.draft.body.slice(0, at) + '\n\n' + c.x + r.draft.body.slice(at));
+    r.reviewed = false;
+    S.open = r.used;
+    later(r);
+    say('Original sentence added with its source. Nothing else changed.');
   },
   copy: async () => {
     const r = run();
+    if (blocked(r)) return;
     try {
-      if (S.block) throw 0;
       await navigator.clipboard.writeText(plain(r));
       S.copy = 'ok';
       say('Email copied. Subject and body only.');
@@ -869,15 +810,39 @@ const ACT = {
     focusOn = 'copy:';
   },
   openrun: (v) => {
-    S.block = 0;
-    show([...S.extra, ...S.hist].find((r) => r.id === v));
+    const r = S.runs.find((x) => x.id === v);
+    if (r) show(r);
   },
+  clearask: () => {
+    S.ask = 1;
+    focusOn = 'clearno:';
+  },
+  clearno: () => {
+    S.ask = 0;
+    focusOn = 'clearask:';
+  },
+  clearyes: async () => {
+    const x = await api('DELETE', '');
+    S.ask = 0;
+    if (x.error) {
+      S.msg = 'We couldn’t delete your history. Try again.';
+      return;
+    }
+    Object.assign(S, { runs: [], cur: null, from: null });
+    say('History deleted.');
+  },
+};
+const blocked = (r) => {
+  if (!hollow(r)) return false;
+  S.msg = r.draft.subject.trim() ? 'The email is empty. Add some text first.' : r.draft.body.trim() ? 'Add a subject first.' : 'Add a subject and an email first.';
+  focusOn = r.draft.subject.trim() ? 'body' : 'subject';
+  if (narrow() && focusOn === 'body') S.editing = 1;
+  return true;
 };
 async function act(el) {
   await ACT[el.dataset.act]?.(el.dataset.v, el);
   if (el.dataset.act === 'seltext') return;
   render();
-  if (['pause', 'replay', 'follow', 'usecur', 'retry', 'again', 'stage', 'src'].includes(el.dataset.act)) playOn();
   if (focusOn) {
     const t = $(`#app [data-fk="${CSS.escape(focusOn)}"]`);
     focusOn = null;
@@ -904,8 +869,9 @@ document.addEventListener('input', (e) => {
     r = run();
   if (t.dataset.form) {
     S.form[t.dataset.form] = t.value;
-    if (S.err[t.dataset.form]) delete S.err[t.dataset.form];
-    S.unk = 0;
+    delete S.err[t.dataset.form];
+    S.fail = S.before = S.key = null;
+    if (S.intro < 99) animate(null);
   } else if (t.dataset.who) {
     S.who[t.dataset.who] = t.value;
     S.whoErr = '';
@@ -914,9 +880,14 @@ document.addEventListener('input', (e) => {
     edit(r, t.value);
     touched(r, w);
   } else if (t.id === 'subject') {
-    r.d.subject = t.value;
+    r.draft.subject = t.value.replace(/\s*[\r\n]+\s*/g, ' ');
     touched(r, 0);
   } else return;
+  render();
+});
+document.addEventListener('change', (e) => {
+  if (!['name', 'company'].includes(e.target.dataset.form)) return;
+  dropSample();
   render();
 });
 document.addEventListener('mouseup', (e) => {
@@ -935,42 +906,32 @@ document.addEventListener('mouseup', (e) => {
 document.addEventListener('submit', (e) => {
   e.preventDefault();
   if (e.target.dataset.fid === 'who') {
-    const w = S.who;
-    if (!w.title.trim() && !w.domain.trim()) S.whoErr = 'Enter a job title or company domain.';
-    else if (/founder|managing|^md\b/i.test(w.title.trim())) {
-      begin('shashank', { ...P('shashank'), title: w.title.trim() }, 1);
-      say('Shashank Kumar confirmed. Research continues.');
-      render();
-      playOn();
-      return;
-    } else S.whoErr = 'We still can’t confirm who this is. The sample covers “MD and Co-founder”.';
+    const r = run(),
+      w = { title: S.who.title.trim(), domain: S.who.domain.trim() };
+    if (!w.title && !w.domain) S.whoErr = 'Enter a job title or company domain.';
+    else if (same(w.title, r.p.title) && same(w.domain, r.p.domain)) S.whoErr = 'Change one of these details before checking again.';
+    else return start_({ ...r.p, ...w }, null);
     return render();
   }
+  dropSample();
   const f = S.form;
   S.err = {};
-  S.unk = 0;
+  S.fail = null;
   if (!f.name.trim()) S.err.name = 'Enter the prospect’s name.';
   if (!f.company.trim()) S.err.company = 'Enter the company name.';
   if (!f.offer.trim()) S.err.offer = 'Enter what you sell.';
-  const bad = Object.keys(S.err)[0];
-  if (bad) {
-    render();
-    $('#f-' + bad).focus();
-    return;
-  }
-  const k = match(f);
-  if (!k) {
-    S.unk = 1;
-    render();
-    say('Live research isn’t connected yet. Your details are still here.');
-    return;
-  }
-  begin(k, { ...f, title: f.title || (k === 'shashank' ? MD : k === 'ambiguous' ? '' : CPO) });
-  say('Sample research started. ' + EVENTS[k][0].now);
-  render();
-  playOn();
+  if (toErr()) return;
+  start_(f, S.from);
 });
+const toErr = () => {
+  const bad = ['name', 'company', 'title', 'domain', 'offer'].find((k) => S.err[k]);
+  if (!bad) return false;
+  render();
+  $('#f-' + bad)?.focus();
+  return true;
+};
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && e.target.id === 'subject') return e.preventDefault();
   if (e.key !== 'Escape' || S.view !== 'run') return;
   const r = run();
   if (S.src) {

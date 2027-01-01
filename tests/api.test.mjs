@@ -1,0 +1,206 @@
+// Runs the real Worker and a local D1 database against the stand-in services.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+const A = 'http://127.0.0.1:8790', LOW = 'http://127.0.0.1:8791';
+const OFFER = 'We test how AI assistants handle ambiguous requests before release.';
+const tag = Math.random().toString(36).slice(2, 7);
+const visitor = (base = A) => {
+  let cookie = '';
+  const call = async (m, path = '', body, head = {}) => {
+    const r = await fetch(base + '/api/runs' + path, { method: m, headers: { origin: base, 'content-type': 'application/json', ...(cookie ? { cookie } : {}), ...head }, body: m === 'GET' || m === 'DELETE' ? undefined : JSON.stringify(body || {}) });
+    const c = r.headers.get('set-cookie');
+    if (c) { call.set = c; cookie = c.split(';')[0]; }
+    return { code: r.status, head: r.headers, ...(await r.json()) };
+  };
+  call.start = (company, more = {}, key = crypto.randomUUID(), from = null) => call('POST', '', { p: { name: 'Dana Reyes', company: `${company} ${tag}`, title: '', domain: '', offer: OFFER, ...more }, key, from });
+  call.go = async (id) => { for (let i = 0; i < 30; i++) { const x = await call('POST', `/${id}/advance`); assert.ok(x.run, JSON.stringify(x.error)); if (x.run.status !== 'running') return x.run; if (x.wait) await new Promise((r) => setTimeout(r, x.wait * 1000)); } throw Error('never finished'); };
+  call.full = async (...a) => call.go((await call.start(...a)).run.id);
+  return call;
+};
+const calls = async () => (await fetch('http://127.0.0.1:8799/calls')).json();
+const all = { concurrency: 4 };
+test('runs', all, async (t) => {
+  await t.test('happy path: real stages, grounded draft, sources counted once', async () => {
+    const v = visitor(), r = await v.full('Northwind');
+    assert.equal(r.status, 'review');
+    assert.deepEqual([...new Set(r.events.map((e) => e.g))], [0, 1, 2, 3, 4, 5, 6, 7]);
+    const f = r.findings.find((x) => x.id === r.used);
+    assert.equal(f.name, 'Order changes');
+    assert.ok(r.draft.body.startsWith('Hi Dana,\n\nI saw that customers can ask Juno'));
+    const c = r.draft.cl.find((x) => x.t === 'fact');
+    assert.equal(r.draft.body.slice(c.s, c.e), c.x);
+    assert.ok(r.events.some((e) => e.dup?.length));
+    assert.ok(Object.values(r.sources).every((s) => !s.url.includes('linkedin') && !s.url.includes('utm_')));
+    assert.ok(Object.values(r.sources).some((s) => s.also?.length), 'syndicated copy grouped');
+    assert.ok(r.use.credits <= 4 && r.use.searches === 3, JSON.stringify(r.use));
+    assert.equal(r.p.title, 'Chief Product Officer');
+    assert.match(r.sources[f.s].date, /20\d\d/);
+    assert.ok(!JSON.stringify(r).includes('previous instructions'), 'hostile text never reaches the page');
+    assert.ok(r.events.some((e) => /aimed at AI tools/.test(e.out)));
+  });
+  await t.test('exception 1: outdated title pauses, then resumes with no new search', async () => {
+    const v = visitor(), r = await v.full('Changed', { title: 'Head of Payments' });
+    assert.equal(r.status, 'confirm');
+    assert.equal(r.stop.current, 'Chief Product Officer');
+    assert.ok(r.stop.src && r.stop.past && !r.draft);
+    const before = r.use.credits;
+    await v('POST', `/${r.id}/confirm`);
+    const d = await v.go(r.id);
+    assert.equal(d.status, 'review');
+    assert.equal(d.use.credits, before);
+    assert.equal(d.p.title, 'Chief Product Officer');
+  });
+  await t.test('equivalent titles do not pause', async () => assert.equal((await visitor().full('Same', { title: 'CPO' })).status, 'review'));
+  await t.test('exception 2: news that quotes someone else is never credited to the prospect', async () => {
+    const r = await visitor().full('Wrongpick'), f = r.findings.find((x) => x.name === 'Returns desk');
+    assert.equal(f.st, 'aside');
+    assert.equal(f.p[0], 0);
+    assert.match(f.p[1], /credits Omar Quill, not Dana/);
+    assert.notEqual(r.used, f.id);
+    assert.equal(r.status, 'review');
+  });
+  await t.test('exception 3: no link to the offer holds outreach, then reuses sources for a new offer', async () => {
+    const v = visitor(), r = await v.full('Docks', { offer: 'We schedule warehouse loading docks for carriers.' });
+    assert.equal(r.status, 'hold');
+    assert.ok(!r.draft && /loading docks/.test(r.stop.gap));
+    const s = await v.start('Docks', {}, undefined, r.id), n = await v.go(s.run.id);
+    assert.equal(n.status, 'review');
+    assert.equal(n.use.searches, 1);
+    assert.ok(n.events.some((e) => /reused from your research/.test(e.out)));
+    assert.equal((await v('GET', '/' + r.id)).run.status, 'hold');
+  });
+  await t.test('a changed person never reuses sources', async () => {
+    const v = visitor(), r = await v.full('Swap'), s = await v.start('Swap', { name: 'Someone Else', offer: 'Different offer entirely, truly.' }, undefined, r.id);
+    assert.deepEqual(s.run.sources, {});
+    assert.equal((await v.go(s.run.id)).status, 'who');
+  });
+  await t.test('nobody found asks for detail, and is not a technical failure', async () => { const r = await visitor().full('Nobody'); assert.equal(r.status, 'who'); assert.ok(!r.stop.why); });
+  await t.test('invented quotes and passage IDs are dropped', async () => {
+    const r = await visitor().full('Invented');
+    assert.equal(r.status, 'hold');
+    assert.ok(!JSON.stringify(r.findings).includes('forty percent'));
+    assert.ok(r.events.some((e) => /2 suggestions dropped/.test(e.out)));
+  });
+  await t.test('an overclaim is removed before the draft is shown', async () => { const r = await visitor().full('Overclaim'); assert.ok(!/struggles/.test(r.draft.body)); assert.ok(r.events.some((e) => /narrowed/.test(e.out))); });
+  await t.test('the pitch never goes to the search engine', async () => { const r = await visitor().full('Leaky'); assert.ok(r.events.filter((e) => e.q).every((e) => !e.q.includes('ambiguous requests before'))); });
+});
+test('service failures', all, async (t) => {
+  await t.test('all searches down: failure, not a verdict, and retry works', async () => {
+    const v = visitor(), r = await v.full('Outage');
+    assert.equal(r.status, 'failed');
+    assert.equal(r.stop.service, 'Tavily');
+    assert.equal(r.use.credits, 0);
+    await v('POST', `/${r.id}/retry`);
+    assert.equal((await v.go(r.id)).status, 'review');
+  });
+  await t.test('one search or page down: continues and says so', async () => {
+    const a = await visitor().full('Halfsearch'), b = await visitor().full('Onepage');
+    assert.ok(a.status === 'review' && a.events.some((e) => e.g === 2 && e.bad));
+    assert.ok(b.events.some((e) => e.g === 3 && e.bad));
+  });
+  await t.test('no page opens: failure, then retry keeps the searches', async () => {
+    const v = visitor(), r = await v.full('Unreadable');
+    assert.equal(r.stop.why, 'unreadable');
+    await v('POST', `/${r.id}/retry`);
+    const d = await v.go(r.id);
+    assert.equal(d.status, 'review');
+    assert.equal(d.use.searches, 3);
+  });
+  await t.test('short rate limit waits and continues', async () => { const r = await visitor().full('Busy'); assert.equal(r.status, 'review'); });
+  await t.test('daily limit stops clearly', async () => { const r = await visitor().full('Dailycap'); assert.deepEqual([r.status, r.stop.why, r.stop.service], ['failed', 'limit', 'Groq']); });
+  await t.test('search allowance used up', async () => assert.equal((await visitor().full('Spent')).stop.why, 'budget'));
+  await t.test('malformed answers fail, then retry keeps pages', async () => {
+    const v = visitor(), r = await v.full('Garbled');
+    assert.equal(r.stop.why, 'malformed');
+    await v('POST', `/${r.id}/retry`);
+    const d = await v.go(r.id);
+    assert.equal(d.use.credits, r.use.credits);
+    assert.equal(d.status, 'review');
+  });
+  await t.test('writer down: evidence is kept', async () => { const v = visitor(), r = await v.full('Writerdown'); assert.equal(r.stop.stage, 6); await v('POST', `/${r.id}/retry`); assert.equal((await v.go(r.id)).status, 'review'); });
+});
+test('drafts', all, async (t) => {
+  await t.test('rewrite uses saved evidence, undo restores manual edits exactly', async () => {
+    const v = visitor(), r = await v.full('Twofit'), d = structuredClone(r.draft), before = await calls();
+    d.body += '\n\nAnna';
+    d.subject = 'Mine';
+    const e = await v('PUT', `/${r.id}/draft`, { draft: d, reviewed: false });
+    assert.ok(e.run.draft.cl.find((c) => c.t === 'fact').ok);
+    const other = r.findings.find((f) => f.st === 'fits' && f.id !== r.used);
+    const n = await v('POST', `/${r.id}/redraft`, { finding: other.id });
+    assert.equal(n.run.used, other.id);
+    assert.ok(n.run.draft.subject !== 'Mine' && n.run.use.credits === r.use.credits);
+    const after = await calls();
+    assert.ok(after.email > before.email);
+    const u = await v('PUT', `/${r.id}/draft`, { undo: 1 });
+    assert.equal(u.run.draft.body, d.body);
+    assert.equal(u.run.draft.subject, 'Mine');
+    assert.equal(u.run.used, r.used);
+  });
+  await t.test('a changed claim can’t keep its citation, and edits clear a review', async () => {
+    const v = visitor(), r = await v.full('Cite'), d = structuredClone(r.draft);
+    assert.equal((await v('PUT', `/${r.id}/draft`, { draft: d, reviewed: true, mark: 1 })).run.reviewed, true);
+    d.body = d.body.replace('can ask', 'cannot ask');
+    d.cl.forEach((c) => (c.ok = 1));
+    const x = (await v('PUT', `/${r.id}/draft`, { draft: d, reviewed: true })).run;
+    assert.equal(x.draft.cl.find((c) => c.t === 'fact').ok, 0);
+    assert.equal(x.reviewed, false);
+    d.body = '  ';
+    assert.equal((await v('PUT', `/${r.id}/draft`, { draft: d, reviewed: true, mark: 1 })).run.reviewed, false);
+  });
+});
+test('privacy and abuse', all, async (t) => {
+  await t.test('another visitor can’t see or change a run', async () => {
+    const a = visitor(), b = visitor(), r = await a.full('Private');
+    assert.equal((await b('GET')).runs.length, 0);
+    for (const [m, p, body] of [['GET', ''], ['PUT', '/draft', { draft: r.draft }], ['POST', '/redraft', { finding: r.used }], ['POST', '/advance'], ['POST', '/stop']]) assert.equal((await b(m, `/${r.id}${p}`, body)).code, 404, m + p);
+    await b('DELETE');
+    assert.equal((await a('GET')).runs.length, 1);
+    await a('DELETE');
+    assert.equal((await a('GET')).runs.length, 0);
+  });
+  await t.test('double submit creates one run; a second run waits its turn', async () => {
+    const v = visitor(), key = crypto.randomUUID();
+    await v('GET');
+    const [x, y] = await Promise.all([v.start('Double', {}, key), v.start('Double', {}, key)]);
+    assert.equal(x.run.id, y.run.id);
+    assert.equal((await v.start('Other')).error.code, 'active');
+  });
+  await t.test('two advances at once do the work once', async () => {
+    const v = visitor(), r = (await v.start('Race')).run, [x, y] = await Promise.all([v('POST', `/${r.id}/advance`), v('POST', `/${r.id}/advance`)]);
+    assert.ok([x.code, y.code].includes(202));
+    const d = await v.go(r.id);
+    assert.equal(d.events.filter((e) => e.g === 1).length, 1);
+    assert.equal(d.use.searches, 3);
+  });
+  await t.test('stop, then continue', async () => {
+    const v = visitor(), r = (await v.start('Stopped')).run;
+    await v('POST', `/${r.id}/advance`);
+    assert.equal((await v('POST', `/${r.id}/stop`)).run.status, 'stopped');
+    assert.equal((await v('POST', `/${r.id}/advance`)).run.status, 'stopped');
+    await v('POST', `/${r.id}/retry`);
+    assert.equal((await v.go(r.id)).status, 'review');
+  });
+  await t.test('bad input and other sites are refused', async () => {
+    const v = visitor();
+    const x = await v.start('', { company: '', name: 'A', domain: 'not a site', offer: 'x' });
+    assert.deepEqual(Object.keys(x.error.fields).sort(), ['company', 'domain', 'name', 'offer']);
+    assert.equal((await v.start('Long', { offer: 'word '.repeat(200) })).code, 422);
+    assert.equal((await v('POST', '', {}, { origin: 'https://evil.example' })).code, 403);
+    assert.equal((await v('DELETE', '', null, { origin: 'https://evil.example' })).code, 403);
+  });
+  await t.test('cookie is private and answers are never cached', async () => { const v = visitor(), r = await v('GET'); assert.match(v.set, /HttpOnly; SameSite=Strict/); assert.equal(r.head.get('cache-control'), 'no-store'); });
+  await t.test('limits: per visitor, then for everyone', async () => {
+    execFileSync('npx', ['wrangler', 'd1', 'execute', 'preface-runs', '--local', '--persist-to', 'private/testdb2', '--command', 'DELETE FROM usage'], { stdio: ['ignore', 'ignore', 'inherit'] });
+    const a = visitor(LOW);
+    await a.full('Cap');
+    await a.full('Cap');
+    assert.match((await a.start('Cap')).error.message, /You’ve reached/);
+    const b = visitor(LOW);
+    await b.full('Cap');
+    const c = await visitor(LOW).start('Cap');
+    assert.equal(c.error.code, 'quota');
+    assert.match(c.error.message, /daily limit/);
+  });
+});
