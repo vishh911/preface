@@ -22,15 +22,20 @@ const SH = [
   { id: 'refund', s: 'ray', st: 'aside', p: [0, 'The article quotes Khilan Haria, not Shashank'], o: [1, 'RAY acts on requests people type'] },
   { id: 'lead', s: 'lead', st: 'role', p: [1, 'Confirms who Shashank is'], o: [0, 'Nothing about assistants'] },
 ];
+const DOCK = 'We schedule warehouse loading docks so carriers arrive in booked slots.';
+const KD = KH.map((f) => ({ ...f, st: f.st === 'role' ? 'role' : 'aside', o: [0, 'Nothing about warehouses or carriers'] }));
+/* id, name, what the scenario is. The text never promises what a live run will find. */
 const EX = [
-  ['khilan', 'Khilan Haria', CPO, { name: 'Khilan Haria', company: 'Razorpay', title: CPO, domain: 'razorpay.com', offer: OFFER }],
-  ['shashank', 'Shashank Kumar', MD, { name: 'Shashank Kumar', company: 'Razorpay', title: MD, domain: 'razorpay.com', offer: OFFER }],
-  ['conflict', 'Khilan Haria', 'Outdated title', { name: 'Khilan Haria', company: 'Razorpay', title: OLD, domain: 'razorpay.com', offer: OFFER }],
+  ['khilan', 'Khilan Haria, Razorpay', 'A current title and a recent product launch', { name: 'Khilan Haria', company: 'Razorpay', title: CPO, domain: 'razorpay.com', offer: OFFER }],
+  ['shashank', 'Shashank Kumar, Razorpay', 'Recent news quotes a colleague as well', { name: 'Shashank Kumar', company: 'Razorpay', title: MD, domain: 'razorpay.com', offer: OFFER }],
+  ['conflict', 'Khilan Haria, earlier title', 'The title entered may be out of date', { name: 'Khilan Haria', company: 'Razorpay', title: OLD, domain: 'razorpay.com', offer: OFFER }],
+  ['dock', 'Khilan Haria, unrelated offer', 'The offer is for warehouses, not payments', { name: 'Khilan Haria', company: 'Razorpay', title: CPO, domain: 'razorpay.com', offer: DOCK }],
 ];
 const SAMPLE = {
   khilan: { f: KH, used: 'refund', greet: 'Khilan', say: 'I saw that merchants can ask RAY for a refund on WhatsApp.' },
   shashank: { f: SH, used: 'rize', greet: 'Shashank', say: 'I read that Razorpay experts review Rize applications and handle the final filing.' },
   conflict: { f: KH, used: null, greet: 'Khilan' },
+  dock: { f: KD, used: null, greet: 'Khilan' },
 };
 const STAGES = ['Read your brief', 'Plan searches', 'Find sources', 'Read sources', 'Check identity', 'Compare findings', 'Write the draft', 'Check claims', 'Your review'];
 const LOGO =

@@ -68,8 +68,9 @@ function morph(a, b) {
 }
 /* ---------- State ---------- */
 let S;
-const blank = () => ({ name: '', company: '', title: '', domain: '', offer: '' });
-const P = (k) => ({ ...EX.find((e) => e[0] === k)[3] });
+const blank = () => ({ name: '', company: '', title: '', domain: '', offer: '', ideal: '', roles: '', needs: '', kinds: '' });
+const BASE = ['name', 'company', 'title', 'domain', 'offer'];
+const P = (k) => ({ ...blank(), ...EX.find((e) => e[0] === k)[3] });
 const fresh = (keep = {}) => ({
   dark: matchMedia('(prefers-color-scheme:dark)').matches,
   view: 'new',
@@ -96,6 +97,17 @@ const fresh = (keep = {}) => ({
   copy: '',
   ask: 0,
   who: { title: '', domain: '' },
+  ref: 0, // targeting section open
+  mem: !!memory(),
+  exs: 0, // example list open
+  exp: {}, // opened details in the evidence panel
+  hq: '', // History: search, outcome, tier
+  ho: '',
+  ht: '',
+  how: 'conflict',
+  menu: 0,
+  paused: 0,
+  dim: 0,
   whoErr: '',
   intro: 99,
   flow: 99,
@@ -118,7 +130,7 @@ const sample = (k) => ({
   id: 'example',
   p: P(k),
   greet: SAMPLE[k].greet,
-  status: k === 'conflict' ? 'confirm' : 'review',
+  status: k === 'conflict' ? 'confirm' : SAMPLE[k].used ? 'review' : 'hold',
   events: [],
   ev: [],
   step: 99,
@@ -128,7 +140,7 @@ const sample = (k) => ({
 });
 const evs = (r) => r.ev;
 const live = (r) => r.status === 'running';
-const passed = (r, g) => (r.id === 'example' ? r.status === 'review' || g < 5 : r.events.some((e) => e.g === g) && r.pending?.g !== g);
+const passed = (r, g) => (r.id === 'example' ? r.status === 'review' || g < (r.status === 'hold' ? 6 : 5) : r.events.some((e) => e.g === g) && r.pending?.g !== g);
 const fnd = (r, id) => r.findings.find((f) => f.id === id);
 const ofSrc = (r, s) => r.findings.filter((f) => f.s === s);
 /* Which of the two tests a page passes. A page that only names the person still connects to them */
@@ -171,7 +183,7 @@ const status = (r) =>
     confirm: 'Needs confirmation',
     who: 'Needs confirmation',
     hold: 'On hold',
-    failed: 'Couldn’t finish',
+    failed: 'Research incomplete',
     stopped: 'Stopped',
   })[r.status];
 const gist = (r) =>
@@ -180,7 +192,7 @@ const gist = (r) =>
     review: () => r.draft.subject.trim() || 'No subject',
     confirm: () => (r.stop.moved ? `May now work at ${r.stop.moved}` : `Listed as ${r.stop.current}`),
     who: () => 'We couldn’t confirm this person',
-    hold: () => 'No finding connects to both',
+    hold: () => (r.stop.kind === 'excluded' ? r.account.why : 'No finding connects to both'),
     failed: () => WHY(r).h,
     stopped: () => 'You stopped this research',
   })[r.status]();
@@ -325,18 +337,18 @@ const counts = (r) => {
 const fld = (id, label, opt, ph = '') =>
   `<div class="f f-${id}"><label for="f-${id}">${label}${opt ? ' <i>optional</i>' : ''}</label><input id="f-${id}" data-form="${id}" data-fk="f-${id}" value="${esc(S.form[id])}" placeholder="${ph}" maxlength="${{ title: 150, domain: 253 }[id] || 100}" autocomplete="off" ${S.err[id] ? `aria-invalid="true" aria-describedby="e-${id}"` : ''}>${S.err[id] ? `<p class="err" id="e-${id}">${S.err[id]}</p>` : ''}</div>`;
 const offerF = (label = 'What you sell') =>
-  `<div class="f f-offer"><label for="f-offer">${label}</label><textarea id="f-offer" data-form="offer" data-fk="f-offer" rows="2" placeholder="Say what your product does and who it helps" maxlength="600" aria-describedby="h-offer${S.err.offer ? ' e-offer' : ''}" ${S.err.offer ? 'aria-invalid="true"' : ''}>${esc(S.form.offer)}</textarea>${S.err.offer ? `<p class="err" id="e-offer">${S.err.offer}</p>` : ''}<p class="hint" id="h-offer">Preface uses a finding only if it connects to this.</p></div>`;
+  `<div class="f f-offer"><label for="f-offer">${label}</label><textarea id="f-offer" data-form="offer" data-fk="f-offer" rows="2" placeholder="Say what your product does and who it helps" maxlength="600" aria-describedby="h-offer${S.err.offer ? ' e-offer' : ''}" ${S.err.offer ? 'aria-invalid="true"' : ''}>${esc(S.form.offer)}</textarea>${S.err.offer ? `<p class="err" id="e-offer">${S.err.offer}</p>` : ''}<p class="hint" id="h-offer">Preface looks for a finding that connects the prospect’s work to this.</p></div>`;
 const go = () =>
   `<div class="go"><button type="submit" class="b pri big" data-fk="go" ${S.send ? 'aria-disabled="true"' : ''}>${S.send ? 'Starting research' : 'Research prospect'}</button><p class="hint">Reads public pages. If a finding fits, it also writes a draft. No email is sent.</p></div>`;
 const unk = () =>
   S.fail ? `<div class="warn" data-k="unk" role="alert"><p>${esc(S.fail.message)}</p>${S.fail.id ? `<div class="row">${b('openrun', 'Open that research', 'sec', S.fail.id)}</div>` : ''}</div>` : '';
-const filled = () => Object.values(S.form).some((v) => v.trim());
+const filled = () => { const m = memory(); return Object.keys(blank()).some((k) => k !== 'kinds' && S.form[k].trim() && S.form[k] !== m?.[k]); };
 const formBar = () =>
   S.before || filled()
     ? `<p class="bk">${S.before ? `Your previous details were replaced. ${b('unload', 'Undo', 'txt')} ` : ''}${filled() ? b('wipe', 'Clear form', 'txt') : ''}</p>`
     : '';
 const exs = () =>
-  `<div class="exs"><span class="lab">Load an example</span>${EX.map(([id, n, t]) => b('load', `${n}<small>${t}</small>`, 'ex' + (storyOf(S.form) === id ? ' on' : ''), id, `aria-pressed="${storyOf(S.form) === id}"`)).join('')}</div>`;
+  `<div class="exs"><button type="button" class="b sec exb" data-act="exs" data-fk="exs" aria-expanded="${!!S.exs}" aria-controls="exl">${storyOf(S.form) ? `Example: ${EX.find((e) => e[0] === storyOf(S.form))[1]}` : 'Try an example'}<svg class="cv" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg></button>${S.exs ? `<div class="exl" id="exl" data-k="exl">${EX.map(([id, n, t]) => b('load', `${n}<small>${t}</small>`, 'ex' + (storyOf(S.form) === id ? ' on' : ''), id, `aria-pressed="${storyOf(S.form) === id}"`)).join('')}</div>` : ''}</div>`;
 
 /* Stage details, one per stage */
 const srcLine = (r, s) => `<li>${esc(r.sources[s].title)}`;
@@ -366,6 +378,7 @@ function detail(r, g) {
       })
       .join('') +
     (spare.length ? `<div class="de" data-k="de-spare"><p class="dw">Found but not opened</p><p class="dy">Other pages looked more relevant</p><ul class="hits">${spare.map((s) => srcLine(r, s.id) + '</li>').join('')}</ul></div>` : '') +
+    (g === 5 && r.account && oOn(r) ? `<h3 class="dh3">The company, against your targeting</h3>${r.account.list.length ? crits(r) : ''}<h3 class="dh3">Findings</h3>` : '') +
     (g === 5 && oOn(r)
       ? `<ul class="cmpl">${known(r)
           .map((f) => `<li><p class="cn"><b>${esc(f.name)}</b> ${dec(r, f)}</p>${yn(r, f)}${f.id === r.used ? '' : `<p class="dy">${esc(f.why)}</p>`}</li>`)
@@ -423,6 +436,10 @@ function stop(r) {
           x: `<dl class="ttl"><div><dt>You entered</dt><dd>${esc(s.entered)}</dd><dd class="tb">${s.past ? `Appears as an earlier title. ${open(r, s.past)}` : 'We found no current page with this title.'}</dd></div><div><dt>Current page lists</dt><dd>${esc(s.current)}</dd><dd class="tb">From ${esc(r.sources[s.src].label)}. ${esc(r.sources[s.src].long)}. ${open(r, s.src)}</dd></div></dl>`,
           a: b('usecur', 'Use current title', 'pri', '', S.work ? 'disabled' : '') + ed('x'),
         };
+  if (o === 'hold' && s.kind === 'excluded') {
+    const c = r.account.list.find((x) => x.id === s.rule);
+    return { h: 'Outreach on hold', p: esc(sentence(r.account.why)), x: `${c?.s ? `<blockquote class="xq">${esc(c.quote)}</blockquote><p class="hint">${esc(r.sources[c.s].pub)}. ${esc(r.sources[c.s].long)}. ${open(r, c.s)}</p>` : ''}<p class="hint">No draft was written, because this breaks a rule you set. If the rule is wrong, change it and the saved pages are used again.</p>`, a: b('editicp', 'Edit targeting', 'pri', 'x') + b('fresh', 'Research someone else', 'sec', 'x') };
+  }
   if (o === 'hold')
     return { h: 'Outreach on hold', p: esc(s.gap), x: `<p class="hint">No draft was written. We checked ${counts(r)}. Change the offer if something else you sell fits ${esc(nick(r))}’s work.</p>`, a: b('editoffer', 'Edit offer', 'pri', 'x') + b('fresh', 'Research someone else', 'sec', 'x') };
   if (o === 'failed') {
@@ -439,7 +456,7 @@ function stop(r) {
 }
 const stopBox = (r) => {
   const s = stop(r);
-  return `<section class="stop" data-k="stop-${r.status}"><h2 tabindex="-1">${s.h}</h2><p>${s.p}</p>${s.x}${s.a ? `<div class="row">${s.a}</div>` : ''}${S.msg ? `<p class="err" role="alert">${esc(S.msg)}</p>` : ''}</section>`;
+  return `<section class="stop" data-k="stop-${r.status}"><h2 tabindex="-1">${s.h}</h2><p>${s.p}</p>${s.x}${s.a ? `<div class="row">${s.a}</div>` : ''}${S.msg ? `<p class="err" role="alert">${esc(S.msg)}</p>` : ''}</section>${['hold', 'confirm'].includes(r.status) ? why3(r) : ''}`;
 };
 const back = () => (run() ? `<p class="bk">${b('torun', `Back to ${esc(run().p.name)}’s research`, 'txt')}</p>` : '');
 const histNote = () =>
@@ -570,7 +587,7 @@ function touched(r, was) {
 }
 /* Which example the form still matches exactly, if any */
 const same = (a, b_) => a.trim().toLowerCase() === b_.toLowerCase();
-const storyOf = (f) => EX.find((e) => Object.keys(f).every((k) => same(f[k], e[3][k])))?.[0] || null;
+const storyOf = (f) => EX.find((e) => BASE.every((k) => same(f[k], e[3][k])))?.[0] || null;
 /* A new person or company can't keep details that came from an example */
 function dropSample() {
   const x = S.ex && P(S.ex);
@@ -583,7 +600,7 @@ function dropSample() {
   // Keep watching until both have changed, because people edit one field at a time
   if (co && who) S.ex = null;
 }
-const clear = () => Object.assign(S, { open: null, src: null, stage: null, editing: 0, note: '', msg: '', copy: '', whoErr: '', ask: 0 });
+const clear = () => Object.assign(S, { exp: {}, menu: 0, open: null, src: null, stage: null, editing: 0, note: '', msg: '', copy: '', whoErr: '', ask: 0 });
 function show(r) {
   flush();
   S.cur = r.id;
@@ -598,6 +615,7 @@ function show(r) {
 let focusOn = null,
   flashOn = 0;
 const replace = (form, ex = null) => {
+  S.exs = 0;
   if (filled() && !storyOf(S.form) && JSON.stringify(S.form) !== JSON.stringify(form)) S.before = { form: S.form, ex: S.ex, from: S.from };
   Object.assign(S, { form, ex, from: null, err: {}, fail: null, key: null });
 };
@@ -612,21 +630,74 @@ const ACT = {
   /* The form keeps whatever was typed. Only Clear form, or starting a run, empties it. */
   new: () => {
     flush();
+    S.menu = 0;
     S.view = 'new';
     S.src = null;
     S.msg = '';
   },
   fresh: () => {
     ACT.new();
-    replace(blank());
+    replace(start0());
     focusOn = 'f-name';
   },
   history: () => {
     flush();
+    Object.assign(S, { hq: '', ho: '', ht: '', menu: 0 });
     S.view = 'history';
     S.ask = 0;
     S.msg = '';
     if (S.load === 'fail') boot();
+  },
+  needs: () => {
+    ACT.history();
+    S.ho = 'needs';
+  },
+  hclear: () => Object.assign(S, { hq: '', ho: '', ht: '' }),
+  opennext: (v) => ACT.openrun(v),
+  rerun: (v) => {
+    const r = S.runs.find((x) => x.id === v);
+    if (r) return start_({ ...r.p }, null);
+  },
+  how: () => {
+    flush();
+    Object.assign(S, { view: 'how', menu: 0, msg: '' });
+  },
+  case: (v) => {
+    S.how = v;
+  },
+  tryit: (v) => {
+    ACT.new();
+    ACT.load(v);
+  },
+  menu: () => {
+    S.menu = S.menu ? 0 : 1;
+  },
+  exs: () => {
+    S.exs = S.exs ? 0 : 1;
+  },
+  exp: (v) => {
+    S.exp = { ...S.exp, [v]: !S.exp[v] };
+  },
+  refine: () => {
+    S.ref = S.ref ? 0 : 1;
+  },
+  memedit: () => {
+    S.ref = 1;
+    Object.assign(S.form, memory());
+    focusOn = 'f-offer';
+  },
+  memclear: () => {
+    const m = memory();
+    remember(null);
+    S.mem = false;
+    if (m) for (const k of MINE) if (S.form[k] === m[k]) S.form[k] = '';
+    focusOn = 'f-offer';
+    say('Saved seller details cleared from this device.');
+  },
+  pause: () => {
+    S.paused = S.paused ? 0 : 1;
+    if (S.paused) animate(null);
+    else animate('intro');
   },
   reload: () => boot(),
   torun: () => {
@@ -634,6 +705,7 @@ const ACT = {
   },
   load: (v) => {
     replace(P(v), v);
+    focusOn = 'exs';
     say('Example loaded. Research has not started.');
   },
   unload: () => {
@@ -645,14 +717,11 @@ const ACT = {
     focusOn = 'f-name';
     say('Form cleared.');
   },
-  heroplay: () => {
-    S.src = null;
-    animate(S.story ? 'flow' : 'intro');
-  },
   editp: () => {
     const r = run();
     ACT.new();
-    replace({ ...r.p });
+    replace(formOf(r.p));
+    S.ref = r.p.rules?.length || r.p.roles ? 1 : 0;
     S.from = r.id;
     focusOn = 'f-name';
   },
@@ -660,10 +729,15 @@ const ACT = {
     ACT.editp();
     focusOn = 'f-offer';
   },
+  editicp: () => {
+    ACT.editp();
+    S.ref = 1;
+    focusOn = 'f-needs';
+  },
   editmove: () => {
     const r = run();
     ACT.new();
-    replace({ ...r.p, company: r.stop.moved, title: r.stop.current || '', domain: '' });
+    replace({ ...formOf(r.p), company: r.stop.moved, title: r.stop.current || '', domain: '' });
     focusOn = 'go';
   },
   usecur: () => ask('confirm', 'Title updated. Research continues.'),
@@ -821,7 +895,10 @@ const ACT = {
   },
   openrun: (v) => {
     const r = S.runs.find((x) => x.id === v);
-    if (r) show(r);
+    if (r) {
+      show(r);
+      if (!live(r)) animate('flow');
+    }
   },
   clearask: () => {
     S.ask = 1;
@@ -880,8 +957,10 @@ document.addEventListener('input', (e) => {
   if (t.dataset.form) {
     S.form[t.dataset.form] = t.value;
     delete S.err[t.dataset.form];
-    S.fail = S.before = S.key = null;
+    S.fail = S.key = null;
     if (S.intro < 99) animate(null);
+  } else if (t.dataset.hist) {
+    S[t.dataset.hist] = t.value;
   } else if (t.dataset.who) {
     S.who[t.dataset.who] = t.value;
     S.whoErr = '';
@@ -896,6 +975,19 @@ document.addEventListener('input', (e) => {
   render();
 });
 document.addEventListener('change', (e) => {
+  const t = e.target;
+  if (t.dataset.kind) {
+    S.form.kinds = JSON.stringify({ ...kinds(S.form), [t.dataset.kind]: t.value });
+    delete S.err.needs;
+    S.key = null;
+    return render();
+  }
+  if ('mem' in t.dataset) {
+    S.mem = t.checked;
+    remember(S.mem ? S.form : null);
+    say(S.mem ? 'Your seller details are saved on this device.' : 'Saved seller details cleared from this device.');
+    return render();
+  }
   if (!['name', 'company'].includes(e.target.dataset.form)) return;
   dropSample();
   render();
@@ -930,11 +1022,18 @@ document.addEventListener('submit', (e) => {
   if (!f.name.trim()) S.err.name = 'Enter the prospect’s name.';
   if (!f.company.trim()) S.err.company = 'Enter the company name.';
   if (!f.offer.trim()) S.err.offer = 'Enter what you sell.';
+  const rules = rulesOf(f),
+    odd = clash(rules);
+  if (odd) {
+    S.err.needs = `“${odd[0].t}” and “${odd[1].t}” ask for opposite things. Change one.`;
+    S.ref = 1;
+  }
   if (toErr()) return;
-  start_(f, S.from);
+  if (S.mem && !storyOf(f)) remember(f);
+  start_({ ...f, rules: rules.filter((r) => r.k !== 'skip') }, S.from);
 });
 const toErr = () => {
-  const bad = ['name', 'company', 'title', 'domain', 'offer'].find((k) => S.err[k]);
+  const bad = ['name', 'company', 'title', 'domain', 'offer', 'needs'].find((k) => S.err[k]);
   if (!bad) return false;
   render();
   $('#f-' + bad)?.focus();
@@ -942,6 +1041,12 @@ const toErr = () => {
 };
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target.id === 'subject') return e.preventDefault();
+  if (e.key === 'Escape' && (S.exs || S.menu)) {
+    const back_ = S.exs ? 'exs' : 'menu';
+    S.exs = S.menu = 0;
+    render();
+    return $(`#app [data-fk="${back_}"]`)?.focus();
+  }
   if (e.key !== 'Escape' || S.view !== 'run') return;
   const r = run();
   if (S.src) {

@@ -9,8 +9,8 @@ for (const [w, dark] of [[1440, 0], [1440, 1], [390, 0], [390, 1]]) {
   await p.goto('http://127.0.0.1:8790/');
   await p.waitForFunction(() => S.load === 'ok');
   await p.addScriptTag({ path: 'node_modules/axe-core/axe.min.js' });
-  for (const v of ['new', 'history', ...runs.map((r) => r.tag)]) {
-    await p.evaluate(([v, all]) => { if (v === 'new' || v === 'history') { S.view = v; S.runs = v === 'history' ? all.map(ready) : []; } else { const r = ready(all.find((x) => x.tag === v)); S.runs = [r]; show(r); } render(); }, [v, runs]);
+  for (const v of ['new', 'target', 'how', 'history', ...runs.map((r) => r.tag)]) {
+    await p.evaluate(([v, all]) => { S.ref = 0; S.exp = { co: 1, pe: 1, no: 1, ot: 1 }; if (v === 'target') { S.view = 'new'; S.ref = S.exs = 1; S.form.needs = 'Must sell online'; } else if (['new', 'history', 'how'].includes(v)) { S.exs = 0; S.form = blank(); S.view = v; S.runs = v === 'history' ? all.map(ready) : []; } else { const r = ready(all.find((x) => x.tag === v)); S.runs = [r]; show(r); } render(); }, [v, runs]);
     const out = await p.evaluate(() => axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }).then((r) => r.violations.map((x) => `${x.id} (${x.nodes.length}): ${x.nodes[0].target} ${x.nodes[0].failureSummary.split('\n')[1] || ''}`)));
     n++;
     if (out.length) { bad++; console.log('FAIL', w, dark ? 'dark' : 'light', v, out); }

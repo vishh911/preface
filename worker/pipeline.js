@@ -224,7 +224,7 @@ async function judge(env, r, pool) {
   const list = r.crit.list.map((c) => {
     const a = o.account.find((x) => x.rule === c.id), src = a && where(a.passage), firm = ['supported', 'contradicted'].includes(a?.state);
     const state = firm && !src ? 'uncertain' : a?.state || 'uncertain';
-    return { ...c, state, note: a && !(firm && !src) ? cap(clip(a.note, 160)) : 'No page we read settles this', ...(firm && src ? { s: src, quote: clip(text(a.passage), 240) } : {}) };
+    return { ...c, state, note: a && !(firm && !src) ? cap(clip(a.note, 160)) : 'No page we read settles this', ...(firm && src ? { s: src, quote: bestLine([text(a.passage)], `${c.t} ${a.note}`, company) || clip(text(a.passage), 240) } : {}) };
   });
   r.account = { ...tier(list, r.crit.prov), prov: r.crit.prov, list };
   const P = o.persona;

@@ -18,11 +18,12 @@ async function open(w = 1440, h = 900, o = {}) {
   await p.goto(U);
   await p.waitForFunction(() => S.load === 'ok');
   p.text = (s = '#app') => p.$eval(s, (e) => e.innerText);
-  p.hit = async (k) => { await p.click(`#app [data-fk="${k}"]`); await p.waitForTimeout(30); };
+  p.nav = async (k) => { if (!(await p.isVisible(`#app .nv[data-act=${k}]`))) await p.click('#app .mn'); await p.click(`#app .nv[data-act=${k}]`); await p.waitForTimeout(30); };
+  p.hit = async (k) => { if (k.startsWith('load:') && !(await p.$('#app .exl'))) await p.click('#app .exb'); await p.click(`#app [data-fk="${k}"]`); await p.waitForTimeout(30); };
   p.has = async (s) => !!(await p.$('#app ' + s));
   p.fillin = async (co, more = {}) => { for (const [k, v] of Object.entries({ name: 'Dana Reyes', company: `${co} ${tag}${w}${engine[0]}`, offer: OFFER, ...more })) await p.fill('#f-' + k, v); };
   p.done = (st = 'review') => p.waitForFunction((s) => S.view === 'run' && run()?.status === s, st, { timeout: 15000 }).then(() => p.waitForTimeout(40));
-  p.go = async (co, more, st) => { await p.click('#app .nv[data-act=new]'); await p.fillin(co, more); await p.hit('go'); await p.done(st); };
+  p.go = async (co, more, st) => { await p.nav('new'); await p.fillin(co, more); await p.hit('go'); await p.done(st); };
   p.body = () => p.evaluate(() => run().draft.body);
   p.editor = async () => { if (!(await p.$('#body'))) await p.hit('edit:'); await p.focus('#body'); };
   p.pick = (a, z) => p.$eval('#body', (e, [a, z]) => { const i = e.value.indexOf(a), j = z ? e.value.indexOf(z) + z.length : i + a.length; e.setSelectionRange(i, j); }, [a, z]);
@@ -30,11 +31,80 @@ async function open(w = 1440, h = 900, o = {}) {
 }
 const end = async (p, at = '') => { ok(!p.bad.length, at + 'no page errors: ' + p.bad.slice(0, 3)); await p.context().close(); };
 const PARTS = {
+  async target() {
+    for (const [w, h] of [[1440, 900], [390, 844]]) {
+      const p = await open(w, h), at = (s) => `${w}: ${s}`, rules = () => p.$$eval('#app .rl li', (l) => l.map((e) => `${e.querySelector('select').value}:${e.querySelector('span').innerText}`));
+      ok(!(await p.has('#f-needs')), at('targeting starts closed'));
+      await p.fillin('Banned');
+      await p.hit('refine');
+      await p.fill('#f-ideal', 'Online shops');
+      await p.fill('#f-roles', 'Heads of finance');
+      await p.fill('#f-needs', 'Must sell online\n- Exclude anyone with a returns desk\nType\tValue\nRegion\tEurope\tMust have\nWe are Acme Labs');
+      ok((await rules()).join('|') === 'prefer:Online shops|must:Must sell online|exclude:Exclude anyone with a returns desk|must:Region: Europe|note:We are Acme Labs', at('rules sorted: ' + (await rules()).join('|')));
+      await p.selectOption('#app [data-kind="Region: Europe"]', 'prefer');
+      ok((await rules()).includes('prefer:Region: Europe'), at('a wrong guess can be corrected'));
+      await p.fill('#f-needs', (await p.inputValue('#f-needs')) + '\nExclude online shops');
+      await p.hit('go');
+      ok(/opposite things/.test(await p.text('#e-needs')) && (await p.evaluate(() => S.runs.length)) === 0, at('contradicting rules are asked about first'));
+      await p.fill('#f-needs', 'Must sell online\nExclude anyone with a returns desk\nRegion\tEurope\tMust have\nWe are Acme Labs');
+      await p.check('#app [data-mem]');
+      await p.hit('go');
+      await p.done('hold');
+      ok(/exclusion applies/i.test(await p.text('section.stop')) && /Edit targeting/.test(await p.text('section.stop')) && !(await p.has('#subject')), at('an exclusion stops the draft'));
+      ok(/Tier 3/.test(await p.text('.w3')) && /Works in a different area/.test(await p.text('.w3')), at('company and person are judged separately'));
+      await p.hit('exp:co');
+      ok(/Exclusion applies/.test(await p.text('.w3')) && /Supported/.test(await p.text('.w3')) && /Uncertain/.test(await p.text('.w3')) && (await p.$$('#app .cr .lnk')).length > 1, at('each rule shows its evidence'));
+      const kept = await p.evaluate(() => localStorage.getItem('preface-seller'));
+      ok(/Acme Labs/.test(kept) && !/Dana|Banned/.test(kept), at('only seller details are remembered'));
+      await p.hit('editicp:x');
+      ok((await rules()).includes('prefer:Region: Europe') && (await p.inputValue('#f-name')) === 'Dana Reyes', at('editing brings the rules back as corrected'));
+      await p.selectOption('#app [data-kind^="Exclude anyone"]', 'skip');
+      await p.hit('go');
+      await p.done();
+      ok(/Tier 2|Tier 1/.test(await p.text('.w3')) && (await p.evaluate(() => run().use.searches)) === 1, at('new targeting gives a new verdict from saved pages'));
+      ok(/Why this company\?/.test(await p.text('.w3')) && /Why this person\?/.test(await p.text('.w3')) && /Why now\?/.test(await p.text('.w3')) && /weeks ago|days ago/.test(await p.text('.w3')), at('three questions answered'));
+      await p.hit('exp:ot');
+      ok(/credits Omar Quill, not Dana/.test(await p.text('.w3')), at('rejected findings are beside the decision'));
+      await p.nav('new');
+      ok((await p.inputValue('#f-offer')) === OFFER && (await p.inputValue('#f-name')) === '' && /saved seller details/.test(await p.text('.of')), at('remembered offer, blank prospect'));
+      await p.hit('load:shashank');
+      ok((await p.inputValue('#f-offer')).includes('confirmations'), at('example loaded'));
+      await p.hit('wipe:');
+      await p.reload();
+      await p.waitForFunction(() => S.load === 'ok');
+      ok(/Acme Labs/.test(await p.evaluate(() => localStorage.getItem('preface-seller'))), at('an example never overwrites saved details'));
+      await p.hit('memclear:');
+      ok((await p.evaluate(() => localStorage.getItem('preface-seller'))) === null, at('saved details can be cleared'));
+      await p.go('Changed', { title: 'Head of Payments' }, 'confirm');
+      await p.nav('needs');
+      const t = await p.text('.hi');
+      ok(/Review draft/.test(t) && /Confirm title/.test(t) && !/On hold/.test(await p.text('tbody')) && (await p.$$('#app tbody tr')).length === 2, at('Needs review separates drafts from confirmations'));
+      await p.nav('history');
+      await p.fill('#app [data-hist=hq]', 'changed');
+      ok((await p.$$('#app tbody tr')).length === 1 && /1 of 3 runs/.test(await p.text('.hb0')) && (await p.evaluate(() => document.activeElement.dataset.hist)) === 'hq', at('search filters and keeps focus'));
+      await p.fill('#app [data-hist=hq]', '');
+      await p.selectOption('#app [data-hist=ht]', '3');
+      ok((await p.$$('#app tbody tr')).length === 1 && /Tier 3/.test(await p.text('tbody')), at('tier filter'));
+      await p.selectOption('#app [data-hist=ho]', 'done');
+      ok(/No research matches/.test(await p.text('.hi')), at('empty result explained'));
+      await p.hit('hclear:');
+      ok((await p.$$('#app tbody tr')).length === 3 && /3 runs, 2 prospects/.test(await p.text('.hb0')), at('counts come from saved runs: ' + (await p.text('.hb0 .hint'))));
+      await p.nav('how');
+      for (const [k, re] of [['conflict', /drafting pauses/], ['shashank', /quotes a colleague/], ['dock', /on hold/]]) { await p.hit('case:' + k); ok(re.test(await p.text('.hwd')) && /Illustration/.test(await p.text('.hwd')), at('how it works: ' + k)); }
+      await p.hit('tryit:dock');
+      ok(/warehouse/.test(await p.inputValue('#f-offer')) && /outreach is on hold/.test(await p.text('.ov')), at('try an example from How it works'));
+      await end(p, at(''));
+    }
+  },
   async form() {
     for (const [w, h] of [[1440, 900], [390, 844]]) {
       const p = await open(w, h), at = (s) => `${w}: ${s}`;
       ok(!/Khilan|Shashank|RAY|Rize|Razorpay/.test(await p.text('.ov')) && /Your prospect/.test(await p.text('.pl1')) && /What you sell/.test(await p.text('.pl2')), at('opens neutral'));
-      ok((await p.$$('#app .ex')).length === 3 && !(await p.$$('#app .ex[aria-pressed=true]')).length, at('one example picker, none chosen'));
+      ok((await p.$$('#app .exb')).length === 1 && !(await p.has('.ex')), at('one example picker, closed'));
+      await p.hit('exs');
+      ok((await p.$$('#app .ex')).length === 4 && !(await p.$$('#app .ex[aria-pressed=true]')).length, at('four examples, none chosen'));
+      await p.keyboard.press('Escape');
+      ok(!(await p.has('.ex')) && (await p.evaluate(() => document.activeElement.dataset.fk)) === 'exs', at('Escape closes the picker'));
       for (const k of ['name', 'company', 'title', 'domain', 'offer']) ok((await p.inputValue('#f-' + k)) === '', at(k + ' starts empty'));
       await p.hit('go');
       ok(/Enter the prospect’s name/.test(await p.text()) && (await p.evaluate(() => document.activeElement.id)) === 'f-name', at('errors, focus on first'));
@@ -42,14 +112,14 @@ const PARTS = {
       ok(/Priya Nair/.test(await p.text('.pl1')) && !/Fits both/.test(await p.text('.ov')) && /Nothing checked yet/.test(await p.text('.ov')), at('typed name shows no verdict'));
       await p.fill('#f-offer', 'Payroll software for shops');
       await p.hit('load:shashank');
-      ok((await p.inputValue('#f-name')) === 'Shashank Kumar' && (await p.$$('#app .ex[aria-pressed=true]')).length === 1 && /Shashank/.test(await p.text('.pl1')) && /Rize/.test(await p.text('.ov')), at('example fills form and drawing'));
+      ok((await p.inputValue('#f-name')) === 'Shashank Kumar' && /Example: Shashank/.test(await p.text('.exb')) && /Shashank/.test(await p.text('.pl1')) && /Rize/.test(await p.text('.ov')), at('example fills form and drawing'));
       await p.hit('load:khilan');
       ok(/Khilan/.test(await p.text('.pl1')) && !/Shashank/.test(await p.text('.pl1')), at('switching examples updates both'));
       await p.hit('unload:');
       ok((await p.inputValue('#f-name')) === 'Priya Nair' && (await p.inputValue('#f-offer')) === 'Payroll software for shops', at('undo brings back my details'));
       await p.hit('load:khilan');
       await p.fill('#f-offer', DOCK);
-      ok(!/RAY|Fits both/.test(await p.text('.ov')) && !(await p.$$('#app .ex[aria-pressed=true]')).length, at('changing the offer removes the match at once'));
+      ok(!/RAY|Fits both/.test(await p.text('.ov')) && /Try an example/.test(await p.text('.exb')), at('changing the offer removes the match at once'));
       await p.hit('load:khilan');
       await p.fill('#f-name', 'New Person');
       await p.fill('#f-company', 'Other Co');
@@ -66,9 +136,9 @@ const PARTS = {
       ok(/research stops here/.test(await p.text('.ov')) && !/Fits both/.test(await p.text('.ov')), at('outdated title example'));
       await p.hit('wipe:');
       await p.fill('#f-name', 'Half Finished');
-      await p.click('#app [data-act=history]');
+      await p.nav('history');
       await p.hit('theme');
-      await p.click('#app .nv[data-act=new]');
+      await p.nav('new');
       ok((await p.inputValue('#f-name')) === 'Half Finished', at('History and theme keep unfinished work'));
       await p.reload();
       await p.waitForFunction(() => S.load === 'ok');
@@ -210,14 +280,14 @@ const PARTS = {
       ok(true, at('retry after outage'));
       await p.go('Onepage');
       ok(/One page didn’t load/.test(await p.text()), at('missing page disclosed'));
-      await p.click('#app [data-act=history]');
+      await p.nav('history');
       const rows = await p.$$eval('#app tbody tr', (l) => l.map((e) => e.innerText));
       ok(rows.length === 7 && rows.some((r) => /On hold/.test(r)) && rows.some((r) => /Needs confirmation/.test(r)) && rows.some((r) => /Ready for review/.test(r)), at('History lists every outcome: ' + rows.length));
       const ids = await p.evaluate(() => [S.runs.find((r) => r.status === 'hold').id, S.runs.find((r) => r.status === 'review').id]);
       await p.evaluate(([a, b]) => { document.querySelector(`[data-fk="openrun:${a}"]`).click(); document.querySelector('[data-act=history]').click(); document.querySelector(`[data-fk="openrun:${b}"]`)?.click(); }, ids);
       await p.waitForTimeout(80);
       ok(await p.evaluate((b) => S.cur === b && document.querySelector('.sum h1').innerText === run().p.name && (document.querySelector('#body')?.value || document.querySelector('.rd').innerText).includes('Hi Dana'), ids[1]), at('fast row switching matches'));
-      await p.click('#app [data-act=history]');
+      await p.nav('history');
       await p.hit('clearask:');
       await p.hit('clearno:');
       ok((await p.evaluate(() => S.runs.length)) === 7, at('clear asks first'));
@@ -240,15 +310,15 @@ const PARTS = {
     ok((await p.evaluate(() => run().use.searches)) === 3 && (await p.evaluate(() => run().use.credits)) <= 4, 'refresh resumes without repeating searches');
     // leave while running, open another run, no crossover
     const first = await p.evaluate(() => S.cur);
-    await p.click('#app .nv[data-act=new]');
+    await p.nav('new');
     await p.fillin('Crossing', { name: 'Dana Reyes' });
     await p.hit('go');
     await p.waitForFunction((f) => S.cur !== f && S.view === 'run', first);
-    await p.click('#app [data-act=history]');
+    await p.nav('history');
     await p.hit('openrun:' + first);
     await p.waitForFunction(() => S.runs.every((r) => r.status === 'review'), null, { timeout: 15000 });
     ok((await p.evaluate(() => S.cur)) === first && /Refresh/.test(await p.text('.sum')), 'a background run never takes over the screen');
-    await p.click('#app .nv[data-act=new]');
+    await p.nav('new');
     await p.fillin('Halted');
     await p.hit('go');
     await p.waitForFunction(() => S.view === 'run' && run().p.company.startsWith('Halted'));
@@ -260,12 +330,12 @@ const PARTS = {
     ok(true, 'continue after stop');
     p.cut = 1; // WebKit words a dropped connection differently
     await p.context().setOffline(true);
-    await p.click('#app .nv[data-act=new]');
+    await p.nav('new');
     await p.fillin('Offline');
     await p.hit('go');
     await p.waitForFunction(() => S.fail);
     ok(/couldn’t reach Preface/.test(await p.text()) && (await p.inputValue('#f-name')) === 'Dana Reyes', 'offline submit keeps details');
-    await p.click('#app [data-act=history]');
+    await p.nav('history');
     await p.hit('openrun:' + first);
     ok(/Refresh/.test(await p.text('.sum')), 'history still opens offline');
     await p.context().setOffline(false);
@@ -288,15 +358,36 @@ const PARTS = {
       const f = Date.now();
       await p.waitForFunction(() => S.flow === 99);
       ok(Date.now() - f < 2300, at('settles quickly'));
-      await p.evaluate(() => { for (const k of ['shashank', 'khilan', 'shashank']) document.querySelector(`[data-fk="load:${k}"]`).click(); });
+      await p.evaluate(() => { for (const k of ['shashank', 'khilan', 'shashank']) { S.exs = 1; render(); document.querySelector(`[data-fk="load:${k}"]`).click(); } });
       await p.waitForTimeout(2600);
       ok(/experts review Rize/.test(await p.text('.ov')), at('fast switching ends on the last choice'));
       await p.hit('wipe:').catch(() => {});
-      await p.$eval('#app [data-fk="heroplay:"]', (e) => e.click());
-      await p.waitForTimeout(120);
-      ok((await p.evaluate(() => S.intro)) < 99, at('replay'));
+      if (w < 860) await see();
+      await p.waitForFunction(() => S.intro === 99, null, { timeout: 9000 });
+      ok(!(await p.has('[data-act=heroplay]')) && /Pause animation/.test(await p.text('.ov')), at('no Replay, pause offered'));
+      await p.mouse.move(5, 5);
+      await p.waitForFunction(() => S.intro < 99, null, { timeout: 9000 });
+      ok(true, at('loops by itself'));
+      await p.hit('pause:');
+      await p.waitForTimeout(5200);
+      ok((await p.evaluate(() => S.intro === 99 && !S.dim)) && /Play animation/.test(await p.text('.ov')), at('pause holds still'));
+      await p.hit('pause:');
+      await p.waitForFunction(() => S.intro < 99);
       await p.fill('#f-name', 'P');
       ok((await p.evaluate(() => S.intro)) === 99, at('typing ends the animation'));
+      const beats = await p.evaluate(async () => { let n = 0; const old = tick; tick = (...a) => { n++; return old(...a); }; for (const c of ['Pr', 'Pri', 'Priy']) { const e = document.querySelector('#f-name'); e.value = c; e.dispatchEvent(new Event('input', { bubbles: true })); await new Promise((r) => setTimeout(r, 120)); } return n; });
+      ok(beats === 0, at('keystrokes never restart it'));
+      await p.nav('history');
+      ok(await p.evaluate(() => S.intro === 99 && S.flow === 99), at('leaving stops it'));
+      const calls_ = [];
+      p.on('request', (r) => r.url().includes('/api/') && calls_.push(r.url()));
+      await p.go('Moving');
+      await p.nav('history');
+      calls_.length = 0;
+      await p.click('#app [data-fk^="openrun:"]');
+      if (w > 860) ok(await p.evaluate(() => S.flow < 99), at('a saved run settles into its outcome'));
+      await p.waitForFunction(() => S.flow === 99);
+      ok(!calls_.length && /Hi Dana/.test(await p.evaluate(() => run().draft.body)), at('reopening makes no call'));
       await end(p, at(''));
     }
   },

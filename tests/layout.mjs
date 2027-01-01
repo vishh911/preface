@@ -10,19 +10,25 @@ await page.route('**/api/**', (r) => r.fulfill({ contentType: 'application/json'
 await page.goto(U);
 await page.waitForFunction(() => S.load === 'ok');
 await page.evaluate((l) => { window.FIX = l; }, runs);
-const VIEWS = ['new', 'new+khilan', 'new+shashank', 'new+conflict', 'new+khilan+rize', 'new+typed', 'new+errors', 'new+quota', ...runs.map((r) => r.tag), 'review+research', 'review+alt', 'review+flag', 'review+gone', 'review+copyfail', 'review+blank', 'long+research', 'long+stage5', 'long+src', 'history', 'history+ask', 'empty', 'offline'];
+const VIEWS = ['new', 'new+khilan', 'new+shashank', 'new+conflict', 'new+khilan+rize', 'new+typed', 'new+errors', 'new+quota', 'new+dock', 'new+list', 'new+target', 'how', 'how+dock2', 'history+needs', 'review+why', 'hold+why', 'long+why', ...runs.map((r) => r.tag), 'review+research', 'review+alt', 'review+flag', 'review+gone', 'review+copyfail', 'review+blank', 'long+research', 'long+stage5', 'long+src', 'history', 'history+ask', 'empty', 'offline'];
 const set = async (view) => {
   const [name, ...more] = view.split('+');
   await page.evaluate(([name, more]) => {
     const t = (k) => structuredClone(FIX.find((r) => r.tag === k));
     clear();
-    Object.assign(S, { form: blank(), before: null, ex: null, err: {}, fail: null, load: 'ok', runs: [], cur: null, view: 'new', work: null, tab: 'research' });
+    Object.assign(S, { ho: '', hq: '', ht: '', ref: 0, exs: 0, exp: {}, how: 'conflict', form: blank(), before: null, ex: null, err: {}, fail: null, load: 'ok', runs: [], cur: null, view: 'new', work: null, tab: 'research' });
     if (['history', 'empty', 'offline'].includes(name)) { S.view = 'history'; if (name === 'history') S.runs = FIX.map((r) => ready(structuredClone(r))); if (name === 'offline') S.load = 'fail'; }
+    else if (name === 'how') S.view = 'how';
     else if (name !== 'new') { const r = ready(t(name)); S.runs = [r]; show(r); }
     render();
     for (const m of more) {
       const r = run();
-      if (m === 'typed') S.form = { name: 'Bartholomew Featherstonehaugh-Cholmondeley', company: 'Acme', title: '', domain: '', offer: 'Payroll' };
+      if (m === 'list') S.exs = 1;
+      else if (m === 'target') { S.ref = 1; Object.assign(S.form, { ideal: 'Online shops in Europe with Donaudampfschifffahrtsgesellschaft sized names', needs: 'Must sell online and hold stock in at least four different countries at once\nExclude agencies\nRegion\tEurope\tMust have' }); }
+      else if (m === 'dock2') S.how = 'dock';
+      else if (m === 'needs') S.ho = 'needs';
+      else if (m === 'why') S.exp = { co: 1, pe: 1, no: 1, ot: 1 };
+      else if (m === 'typed') S.form = { name: 'Bartholomew Featherstonehaugh-Cholmondeley', company: 'Acme', title: '', domain: '', offer: 'Payroll' };
       else if (m === 'errors') S.err = { name: 'Enter the prospect’s name.', company: 'Enter the company name.', domain: 'Enter a website like company.com.', offer: 'Enter what you sell.' };
       else if (m === 'quota') S.fail = { message: 'Preface has reached its free daily limit for new research. You can still open and edit saved runs.' };
       else if (m === 'research') S.tab = 'research';
@@ -42,8 +48,8 @@ const set = async (view) => {
   await page.waitForTimeout(20);
 };
 if (a !== 'contrast') {
-  for (const w of [320, 360, 390, 480, 600, 640, 720, 768, 844, 860, 1000, 1100, 1180, 1280, 1366, 1440, 1680, 1920, 2560].filter((_, i) => i % of === +a)) {
-    await page.setViewportSize({ width: w, height: w === 844 ? 390 : w === 640 ? 400 : w < 500 ? 844 : w === 1366 ? 768 : 900 });
+  for (const w of [320, 360, 390, 480, 600, 640, 720, 768, 844, 860, 1000, 1100, 1180, 1280, 1366, 1440, 1536, 1680, 1920, 2560].filter((_, i) => i % of === +a)) {
+    await page.setViewportSize({ width: w, height: w === 844 ? 390 : w === 640 ? 400 : w < 500 ? 844 : w === 1366 ? 768 : w === 1280 ? 800 : w === 1536 ? 960 : 900 });
     for (const v of VIEWS) {
       await set(v);
     const faults = await page.evaluate(() => {
@@ -70,7 +76,7 @@ if (a !== 'contrast') {
         for (let j = i + 1; j < boxes.length; j++) {
           const a = R(boxes[i]),
             b = R(boxes[j]);
-          if (boxes[i].contains(boxes[j]) || boxes[i].closest('.cf') || boxes[j].closest('.cf')) continue;
+          if (boxes[i].contains(boxes[j]) || boxes[i].closest('.cf') || boxes[j].closest('.cf') || boxes[i].closest('.exl') || boxes[j].closest('.exl')) continue;
           if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1)
             out.push('overlap ' + boxes[i].className + ' / ' + boxes[j].className);
         }
@@ -78,7 +84,7 @@ if (a !== 'contrast') {
     });
       ok(!faults.length, `${w} ${v}: ${faults.join(', ')}`);
     }
-    if (w === 1366) for (const v of ['new', 'new+khilan']) { await set(v); ok(await page.$eval('#app [type=submit]', (e) => e.getBoundingClientRect().bottom <= innerHeight), `${w} ${v}: main button visible without scrolling`); }
+    if (w === 1366 || w === 1280) for (const v of ['new', 'new+khilan']) { await set(v); ok(await page.$eval('#app [type=submit]', (e) => e.getBoundingClientRect().bottom <= innerHeight), `${w} ${v}: main button visible without scrolling`); }
   }
 } else
   for (const [w, h] of [[1440, 1000], [390, 844]]) {

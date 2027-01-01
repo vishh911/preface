@@ -110,7 +110,7 @@ async function start_(p, from) {
     return render();
   }
   S.key = null;
-  if (own) Object.assign(S, { form: blank(), before: null, ex: null, from: null });
+  if (own) Object.assign(S, { form: start0(), before: null, ex: null, from: null });
   const r = merge(x.run);
   show(r);
   render();

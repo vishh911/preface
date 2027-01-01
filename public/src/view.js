@@ -103,7 +103,7 @@ function iso(r, opt = {}) {
   };
   const legend = `<div class="lg3${seat ? '' : ' wait'}" data-k="lg3">${lg(`Fits ${esc(nm)} only`, 'left', '')}${lg('Fits both', 'seat', 'hit' + (lit ? '' : ' wait'))}${list.some((s) => pos[s].l === 'far') ? lg('Fits neither', 'far', '') : lg('Fits your offer only', 'right', '')}</div>`;
   const live_ = list.filter((s) => pos[s].st !== 'none');
-  return `<div class="iso${opt.hero ? ' hero' : ''}${hp === 0 ? ' cut' : ''}${lit ? ' lit' : ''}${tight ? ' tight' : ''}" data-k="iso"><svg viewBox="${-W} ${vy} ${2 * W} ${vh}" role="img" aria-label="${gen ? 'Pages about a prospect are checked against the person and what you sell. Only a page that fits both is used in the draft.' : ch ? `${esc(r.sources[cs].label)} connects to ${esc(r.p.name)} and to what you sell, so it is used in the draft` : 'Sources being checked against the person and what you sell'}"><path class="gr" d="${grid}"/>${none ? '' : `<g class="shd" style="transform:translate(-12px,10px)">${shade(-H, -H, H, 152)}</g>`}${base}<g>${shd}</g><g>${list.map(sheet).join('')}</g>${trace}${pin(-PIN, PIN, 'pp' + (stops && pO ? ' wn' : ''), r.step > 0)}${pin(PIN, -PIN, 'pq', r.step > 0)}${opt.hero ? pulse(-PIN, PIN, 'k1' + (stops ? ' wn' : ''), fp >= 1 && fp < 99) + pulse(PIN, -PIN, 'k2', fp >= 2 && fp < 99 && !stops) : ''}</svg>
+  return `<div class="iso${opt.hero ? ' hero' : ''}${opt.hero && S.dim ? ' dim' : ''}${hp === 0 ? ' cut' : ''}${lit ? ' lit' : ''}${tight ? ' tight' : ''}" data-k="iso"><svg viewBox="${-W} ${vy} ${2 * W} ${vh}" role="img" aria-label="${gen ? 'Pages about a prospect are checked against the person and what you sell. Only a page that fits both is used in the draft.' : ch ? `${esc(r.sources[cs].label)} connects to ${esc(r.p.name)} and to what you sell, so it is used in the draft` : 'Sources being checked against the person and what you sell'}"><defs><radialGradient id="gf"><stop offset=".35" stop-color="#fff"/><stop offset=".95" stop-color="#fff" stop-opacity="0"/></radialGradient><mask id="gm" maskUnits="userSpaceOnUse" x="-650" y="-420" width="1300" height="840"><ellipse cx="0" cy="-20" rx="${tight ? 400 : 470}" ry="250" fill="url(#gf)"/></mask></defs><path class="gr" mask="url(#gm)" d="${grid}"/>${none ? '' : `<g class="shd" style="transform:translate(-12px,10px)">${shade(-H, -H, H, 152)}</g>`}${base}<g>${shd}</g><g>${list.map(sheet).join('')}</g>${trace}${pin(-PIN, PIN, 'pp' + (stops && pO ? ' wn' : ''), r.step > 0)}${pin(PIN, -PIN, 'pq', r.step > 0)}${opt.hero ? pulse(-PIN, PIN, 'k1' + (stops ? ' wn' : ''), fp >= 1 && fp < 99) + pulse(PIN, -PIN, 'k2', fp >= 2 && fp < 99 && !stops) : ''}</svg>
   <div class="pl pl1" style="${at(iX(-PIN, PIN), -ph - (seat ? 12 : 19))}"><b data-k="who-${gen ? '' : esc(r.p.name)}" title="${esc(who)}">${esc(who)}</b></div><div class="pl pl2" style="${at(iX(PIN, -PIN), -ph - (seat ? 12 : 19))}"><b>What you sell</b></div>
   ${seat && tight ? '' : seat ? `${cs && lit ? `<div class="seatl" data-k="seatl" style="${at(tight ? 30 : 34, 92)}">${gen ? '<b class="fb">Fits both</b>' : lab(cs, 'Fits both')}</div>` : ''}${grp('left', `Fits ${esc(nm)} only`)}${grp('right', 'Fits your offer only')}${grp('far', 'Fits neither')}` : gen ? '' : live_.map((s) => `<div class="sl" data-k="sl-${s}" style="${at(150, pos[s].y)}">${lab(s, opt.hero ? '' : sub(s))}</div>`).join('')}</div>${(seat || opt.hero) && tight ? legend : ''}`;
 }
@@ -112,24 +112,31 @@ const stageList = (r) =>
     const s = stageState(r, g);
     return `<li class="${s}${S.stage === g ? ' on' : ''}"><button type="button" data-act="stage" data-v="${g}" data-fk="stage:${g}" aria-expanded="${S.stage === g}"><i></i><span>${n}</span>${s === 'now' && live(r) ? '<em>Now</em>' : s === 'next' && g === stageNow(r) + 1 ? '<em>Next</em>' : s === 'stop' ? '<em>Stopped</em>' : ''}</button></li>`;
   }).join('')}</ol>`;
+const goal = (p) => {
+  const n = (k, a, z) => { const c = (p.rules || []).filter((r) => r.k === k).length; return c && `${c} ${c === 1 ? a : z}`; };
+  return ([n('must', 'must-have', 'must-haves'), n('prefer', 'preference', 'preferences'), n('exclude', 'exclusion', 'exclusions'), p.roles && 'target roles'].filter(Boolean).join(', ') || 'Notes about you') + '.';
+};
+/* What has actually happened so far, newest first, with the real query or page */
+const activity = (r) =>
+  r.events.length < 3 ? '' : `<section class="av" aria-label="Activity so far"><h3>So far</h3><ol>${r.events.map((e, i) => ({ e, i })).slice(-8, -1).reverse().map(({ e, i }) => `<li data-k="av${i}"><p><b>${e.q ? 'Searched “' + esc(e.q) + '”' : e.s ? esc(clip(r.sources[e.s].title, 90)) : esc(e.what)}</b></p><p class="dy${e.bad ? ' bad' : ''}">${esc(sentence(e.out))}${e.s ? ' ' + open(r, e.s) : ''}</p></li>`).join('')}</ol></section>`;
 const summary = (r, tabs) =>
-  `<section class="sum"><div><h1 tabindex="-1">${esc(r.p.name)}</h1><p>${r.p.title ? esc(r.p.title) + ', ' : ''}${esc(r.p.company)} ${b('editp', 'Edit prospect', 'txt', 's')}</p></div><div class="so"><span class="lab">What you sell</span><p>${esc(r.p.offer)} ${b('editoffer', 'Edit offer', 'txt', 's')}</p></div><div class="sr2">${tabs ? `<div class="seg2" role="group" aria-label="View">${b('tab', 'Draft', 'seg', 'draft', `aria-pressed="${S.tab === 'draft'}"`)}${b('tab', 'Research', 'seg', 'research', `aria-pressed="${S.tab === 'research'}"`)}</div>` : ''}<p class="hint">${when(r)}${live(r) ? ` <span class="ctl">${b('halt', S.work === r.id ? 'Stopping' : 'Stop research', 'txt')}</span>` : ' ' + b('again', S.send ? 'Starting research' : 'Research again', 'txt')}</p></div></section>`;
+  `<section class="sum"><div><h1 tabindex="-1">${esc(r.p.name)}</h1><p>${r.p.title ? esc(r.p.title) + ', ' : ''}${esc(r.p.company)} ${b('editp', 'Edit prospect', 'txt', 's')}</p></div><div class="so"><span class="lab">What you sell</span><p>${esc(r.p.offer)} ${b('editoffer', 'Edit offer', 'txt', 's')}</p>${r.p.rules?.length || r.p.roles ? `<p class="hint">${goal(r.p)} ${b('editicp', 'Edit targeting', 'txt', 's')}</p>` : ''}</div><div class="sr2">${tabs ? `<div class="seg2" role="group" aria-label="View">${b('tab', 'Draft', 'seg', 'draft', `aria-pressed="${S.tab === 'draft'}"`)}${b('tab', 'Research', 'seg', 'research', `aria-pressed="${S.tab === 'research'}"`)}</div>` : ''}<p class="hint">${when(r)}${live(r) ? ` <span class="ctl">${b('halt', S.work === r.id ? 'Stopping' : 'Stop research', 'txt')}</span>` : ' ' + b('again', S.send ? 'Starting research' : 'Research again', 'txt')}</p></div></section>`;
 function inspector(r) {
   if (S.src)
     return `<div class="insp" data-k="i-src"><div class="ih"><h2>Source</h2>${live(r) ? b('follow', 'Return to current step', 'txt') : ''}</div>${srcDetail(r, S.src)}</div>`;
   if (S.stage !== null)
     return `<div class="insp" data-k="i-st${S.stage}"><div class="ih"><h2>${STAGES[S.stage]}</h2>${live(r) ? b('follow', 'Return to current step', 'txt') : b('stage', 'Close', 'txt', S.stage)}</div>${detail(r, S.stage)}</div>`;
   if (live(r))
-    return `<div class="insp" data-k="i-now">${nnl(r)}<p class="hint tip">Select a step or a source to read its details.</p></div>`;
+    return `<div class="insp" data-k="i-now">${nnl(r)}${activity(r)}<p class="hint tip">Select a step or a source to read its details.</p></div>`;
   if (!r.draft) return `<div class="insp" data-k="i-stop">${stopBox(r)}</div>`;
   const f = fnd(r, r.used);
-  return `<div class="insp" data-k="i-done"><div class="ih"><h2>Why the ${esc(r.sources[f.s].label)} was used</h2></div>${part(r)}<p class="cn">${esc(f.fact)}</p>${reason(r, f)}<p class="why"><b>Why this one</b> ${esc(f.best)}</p><p class="hint tip">${counts(r)}. Select a step or a source to read its details.</p></div>`;
+  return `<div class="insp" data-k="i-done"><div class="ih"><h2>Why the ${esc(r.sources[f.s].label)} was used</h2></div>${part(r)}<p class="cn">${esc(f.fact)}</p>${reason(r, f)}<p class="why"><b>Why this one</b> ${esc(f.best)}</p>${why3(r, f)}<p class="hint tip">${counts(r)}. Select a step or a source to read its details.</p></div>`;
 }
 function draft(r) {
   const f = fnd(r, r.used),
     al = alts(r),
     n = narrow();
-  const left = `<div class="dl">${part(r)}<article class="fi" data-k="fi-${f.id}"><p class="lab">Finding used in the draft</p><h2 id="fact">${esc(f.fact)}</h2>${S.open === f.id && !n ? psg(r, f) : n ? '' : b('open', 'View passage', 'txt', f.id)}${reason(r, f)}</article>${al.length ? `<div class="alt">${al.map((x) => `<div data-k="al-${x.id}"><p class="lab">Also fits</p><p class="cn">${esc(x.fact)}</p>${S.open === x.id ? psg(r, x) + reason(r, x) + prop(r, x) : b('open', 'View passage and reasoning', 'txt', x.id)}</div>`).join('')}</div>` : ''}<div class="mini">${iso(r, { tight: 1, crop: 1 })}</div>${S.src ? `<div class="insp">${srcDetail(r, S.src)}</div>` : ''}</div>`;
+  const left = `<div class="dl">${part(r)}<article class="fi" data-k="fi-${f.id}"><p class="lab">Finding used in the draft</p><h2 id="fact">${esc(f.fact)}</h2>${S.open === f.id && !n ? psg(r, f) : n ? '' : b('open', 'View passage', 'txt', f.id)}${reason(r, f)}</article>${why3(r, f)}${al.length ? `<div class="alt">${al.map((x) => `<div data-k="al-${x.id}"><p class="lab">Also fits</p><p class="cn">${esc(x.fact)}</p>${S.open === x.id ? psg(r, x) + reason(r, x) + prop(r, x) : b('open', 'View passage and reasoning', 'txt', x.id)}</div>`).join('')}</div>` : ''}<div class="mini">${iso(r, { tight: 1, crop: 1, flow: S.flow })}</div>${S.src ? `<div class="insp">${srcDetail(r, S.src)}</div>` : ''}</div>`;
   const right = `<div class="dr"><div class="bar"><h2>Email</h2>${stat(r)}${acts(r)}</div>${empty(r)}${copyfail(r)}${notice(r)}${subj(r)}${n && !S.editing ? reader(r, { under: () => (S.open === r.used ? psg(r, f) : '') }) + b('edit', 'Edit email', 'sec ee') : editor(r) + (n ? b('done', 'Finish editing', 'sec ee') : '')}${flag(r)}${!n && !edited(r) ? '<p class="hint tip">Click the subject or the email to edit it.</p>' : ''}</div>`;
   return `<div class="split" id="split"><svg class="lead" aria-hidden="true"><path data-own data-k="lp"/><circle r="3.5" data-own data-k="lc"/></svg>${n ? right + left : left + right}</div>`;
 }
@@ -142,13 +149,14 @@ const BEAT = [
   'Reading public pages',
   'Checking each page against both pins',
   'Setting aside pages that fit only one',
-  'Starting the email from the page that fits both',
-  'Starting the email from the page that fits both',
+  'Starting the email from the finding that connects both',
+  'Starting the email from the finding that connects both',
 ];
 function hero() {
   const k = S.story,
     run_ = sample(k || 'khilan'),
     typed = !k && filled();
+  const off = k === 'dock';
   const done = S.intro === 99 && S.flow === 99,
     pick = done && k && S.src && ofSrc(run_, S.src)[0],
     stops = k === 'conflict',
@@ -157,18 +165,22 @@ function hero() {
     S.intro < 99
       ? `<p class="hb2" data-k="hc-${BEAT[S.intro]}">${BEAT[S.intro]}</p>`
       : S.flow < 99
-        ? `<p class="hb2" data-k="hc-${k}">${stops ? `Checking ${nm}’s title` : `Finding the page that fits ${nm} and what you sell`}</p>`
+        ? `<p class="hb2" data-k="hc-${k}">${stops ? `Checking ${nm}’s title` : off ? 'Looking for a page that connects to warehouses' : `Finding the page that fits ${nm} and what you sell`}</p>`
         : pick
           ? `<div class="hy" data-k="hy-${S.src}"><p class="cn"><b>${esc(run_.sources[pick.s].label)}</b> ${stops ? 'Title check' : dec(run_, pick)}</p>${stops ? `<p class="dy">${esc(pick.p[1])}</p>` : yn(run_, pick)}</div>`
-          : stops
+          : off
+            ? `<p class="os" data-k="os-d"><b>In this example, outreach is on hold</b> The pages are about ${nm}, but none connects to loading docks.</p>`
+            : stops
             ? `<p class="os" data-k="os-c"><b>In this example, research stops here</b> Razorpay lists a different title, so Preface asks you first.</p>`
             : k
               ? `<p class="os" data-k="os-${k}"><b>Example opening, recorded 31 December 2026</b> ${esc(SAMPLE[k].say)}</p>`
               : typed
-                ? `<p class="os" data-k="os-t"><b>Nothing checked yet</b> Research will show which page, if any, fits both.</p>`
-                : `<p class="os" data-k="os-g"><b>How it works</b> The email starts from the page that fits both.</p>`;
-  const foot = done
-    ? `${calm.matches ? '' : b('heroplay', 'Replay', 'txt')}${k ? `<span class="hint">Select a page to see ${stops ? 'what it says' : 'why it was kept or set aside'}.</span>` : ''}`
+                ? `<p class="os" data-k="os-t"><b>Nothing checked yet</b> Research looks for a finding that connects their work to what you sell.</p>`
+                : `<p class="os" data-k="os-g"><b>How it works</b> Look for a finding that connects the prospect’s work to what you sell.</p>`;
+  const foot = idle(1)
+    ? b('pause', S.paused ? 'Play animation' : 'Pause animation', 'txt pz')
+    : done
+    ? `${k ? `<span class="hint">Select a page to see ${stops ? 'what it says' : 'why it was kept or set aside'}.</span>` : ''}`
     : '';
   return (
     iso(run_, { hero: 1, tight: S.w < 1340, intro: S.intro, flow: S.flow, gen: !k, plain: typed, name: S.form.name.trim() }) +
@@ -176,20 +188,20 @@ function hero() {
   );
 }
 const view = (r, k) => {
-  const top = `<header class="top">${logo()}<nav aria-label="Main">${b('new', 'New research', 'nv', 'n', S.view === 'new' ? 'aria-current="page"' : '')}${S.view === 'run' && r ? `<span class="nv cur" aria-current="page">${esc(nick(r))}</span>` : ''}${b('history', 'History', 'nv', '', S.view === 'history' ? 'aria-current="page"' : '')}</nav>${themeBtn()}</header>`;
+  const todo = S.runs.filter(needs).length;
+  const top = `<header class="top">${logo()}<nav id="nav" aria-label="Main" class="${S.menu ? 'open' : ''}">${b('new', 'New research', 'nv', 'n', S.view === 'new' ? 'aria-current="page"' : '')}${S.view === 'run' && r ? `<span class="nv cur" aria-current="page">${esc(nick(r))}</span>` : ''}${b('needs', `Needs review${todo ? ` <span class="ct">${todo}</span>` : ''}`, 'nv', '', S.view === 'history' && S.ho === 'needs' ? 'aria-current="page"' : '')}${b('history', 'History', 'nv', '', S.view === 'history' && S.ho !== 'needs' ? 'aria-current="page"' : '')}${b('how', 'How it works', 'nv', '', S.view === 'how' ? 'aria-current="page"' : '')}</nav><button type="button" class="b txt mn" data-act="menu" data-fk="menu" aria-expanded="${!!S.menu}" aria-controls="nav">${S.menu ? 'Close' : `Menu${todo ? ` <span class="ct" aria-label="${todo} to review">${todo}</span>` : ''}`}</button>${themeBtn()}</header>`;
   let m = '';
   if (k === 'new') {
-    m = `<div class="op"><form class="of" data-fid="new" novalidate>${back()}<h1 tabindex="-1">Find one real reason to write to someone</h1><p class="ld">Preface reads public pages about your prospect, keeps the finding that fits both of you, and drafts an email you can check.</p>${exs()}${formBar()}<div class="fg">${fld('name', 'Prospect name')}${fld('company', 'Company')}${fld('title', 'Job title', 1)}${fld('domain', 'Company domain', 1, 'company.com')}${offerF()}</div>${unk()}${go()}</form><section class="ov" aria-label="How a finding is chosen">${hero()}</section></div>`;
+    m = `<div class="op"><form class="of" data-fid="new" novalidate>${back()}<h1 tabindex="-1">Find one real reason to write to someone</h1><p class="ld">Preface reads public pages, finds something that connects your prospect’s work to what you sell, and drafts an email you can check.</p>${exs()}${formBar()}${memLine()}<div class="fg">${fld('name', 'Prospect name')}${fld('company', 'Company')}${fld('title', 'Job title', 1)}${fld('domain', 'Company domain', 1, 'company.com')}${offerF()}</div>${refine()}${unk()}${go()}</form><section class="ov" aria-label="How a finding is chosen">${hero()}</section></div>`;
   } else if (k === 'history') {
-    const l = runs();
-    m = l.length
-      ? `<div class="hi"><h1 tabindex="-1">History</h1>${histNote()}<table><thead><tr><th>Prospect</th><th>Subject or reason</th><th>Status</th><th>Researched</th></tr></thead><tbody>${l.map((x) => `<tr data-k="${x.id}"><td>${b('openrun', `${esc(x.p.name)}<small>${esc(x.p.company)}</small>`, 'hb', x.id)}</td><td>${esc(gist(x))}${x.events.some((e) => e.bad && e.g < 4) && x.status === 'review' ? '<small>Some sources didn’t load</small>' : ''}</td><td>${status(x)}</td><td>${esc(live(x) ? 'In progress' : x.time)}</td></tr>`).join('')}</tbody></table></div>`
-      : histEmpty();
+    m = S.runs.length ? histView() : histEmpty();
+  } else if (k === 'how') {
+    m = how();
   } else if (k === 'review' && S.tab === 'draft') m = summary(r, 1) + draft(r);
   else
     m =
       summary(r, k === 'review') +
-      `<div class="rs">${stageList(r)}<div class="rv">${iso(r, { tight: S.w < 1340 })}</div>${inspector(r)}</div>`;
+      `<div class="rs">${stageList(r)}<div class="rv">${iso(r, { tight: S.w < 1340, flow: live(r) ? 99 : S.flow })}</div>${inspector(r)}</div>`;
   return top + `<main class="scr">${m}</main>`;
 };
 /* leader line from the open passage to the sentence it supports */

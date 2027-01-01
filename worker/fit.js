@@ -38,7 +38,7 @@ export function tier(list, prov) {
   if (!yes.length) return out(0, 'The pages don’t say enough to judge this company against your criteria');
   const wanted = live.filter((c) => c.k !== 'exclude'), missing = must.filter((c) => c.state !== 'supported');
   const strong = !soft.length && !missing.length && (must.length ? true : yes.length >= 2 && yes.length === wanted.length);
-  if (strong) return out(1, must.length ? `${many(must.length, 'must-have is', 'must-haves are')} supported and nothing conflicts` : `All ${yes.length} ${prov ? 'assumptions' : 'preferences'} are supported`);
+  if (strong) return out(1, must.length ? `${many(must.length, 'must-have is', 'must-haves are')} supported and nothing conflicts${open.length ? `. ${open.length} ${open.length === 1 ? 'rule is' : 'rules are'} not confirmed` : ''}` : `${yes.length === 2 ? 'Both' : `All ${yes.length}`} ${prov ? 'assumptions' : 'preferences'} are supported`);
   return out(2, [`${yes.length} of ${wanted.length} criteria supported`, soft.length && `${soft.length} contradicted`, open.length && `${open.length} not confirmed`].filter(Boolean).join(', '));
 }
 export const TIER = ['Unknown', 'Tier 1 · Strong fit', 'Tier 2 · Potential fit', 'Tier 3 · Weak fit'];
