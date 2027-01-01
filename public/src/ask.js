@@ -1,5 +1,6 @@
-/* ---------- Ask Preface: questions about the run on screen. The suggested ones are answered here, from saved research, with no model call. Only an unusual typed question goes to the server. ---------- */
-const talk = (r) => (S.talk[r.id] ||= { open: 0, q: '', log: [], busy: 0 });
+/* ---------- The assistant: one panel on every screen. It knows the screen, the result that is open, and how Preface works. Suggested and common questions are answered here with no model call. Only an unusual typed question goes to the server, which uses the smaller model. ---------- */
+const about = () => { const r = S.view === 'run' && run(); return r && !live(r) ? r : null; };
+const talk = (r) => (S.talk[r?.id || 'site'] ||= { q: '', log: [], busy: 0 });
 const from = (r, s) => (s && r.sources[s] ? `<p class="dy">${esc(r.sources[s].pub)}. ${esc(r.sources[s].long)}. ${open(r, s)}</p>` : '');
 const P_ = (t) => `<p>${esc(sentence(t))}</p>`;
 const QUOTE_ = (r, s, q) => (q ? `<blockquote>${esc(q)}</blockquote>${from(r, s)}` : '');
@@ -47,14 +48,26 @@ function said(r, x, i) {
   }
   return x.h;
 }
-function askBox(r) {
-  if (live(r)) return '';
-  const t = talk(r);
-  return `<section class="tk" data-k="tk" aria-label="Ask Preface"><button type="button" class="b rft" data-act="talk" data-fk="talk" aria-expanded="${!!t.open}"><svg class="cv" viewBox="0 0 12 12" aria-hidden="true"><path d="M4 2.5 8 6 4 9.5"/></svg><span>Ask about this research</span></button>${
-    t.open
-      ? `<div class="tkb"><div class="tkc" role="group" aria-label="Suggested questions">${chips(r).map(([k, v]) => b('tq', v[0], 'chip', k)).join('')}</div><form class="tkf" data-fid="talk" novalidate><label for="t-q">Or type a question</label><div><input id="t-q" data-talk data-fk="t-q" value="${esc(t.q)}" maxlength="300" autocomplete="off"${t.err ? ' aria-invalid="true" aria-describedby="t-e"' : ''}><button class="b sec" data-fk="t-go"${t.busy ? ' disabled' : ''}>${t.busy ? 'Checking' : 'Ask'}</button></div>${t.err ? `<p class="err" id="t-e" role="alert">${esc(t.err)}</p>` : ''}<p class="hint">Answers come only from this research. Asking never starts a new search.</p></form>${t.log.length ? `<div class="tkl">${t.log.map((x, i) => `<article data-k="tk${x.n}"><h4>${esc(x.q)}</h4>${said(r, x, i)}</article>`).join('')}</div>` : ''}</div>`
-      : ''
-  }</section>`;
+const faqHtml = (f) => `<p>${esc(f[2])}</p><p class="dy"><a class="lnk" href="/how-it-works#faq-${f[0]}" target="_blank" rel="noopener">From How Preface works</a></p>`;
+const faqFor = () => { const v = S.view === 'run' ? 'history' : S.view, l = FAQ.filter((f) => f[4].split(' ').includes(v)); return about() ? l.slice(0, 3) : [...l, ...FAQ.filter((f) => !l.includes(f))].slice(0, 7); };
+const PLACE = { new: 'New research', history: 'All research', how: 'How it works', next: 'What’s next', import: 'Import a list', run: 'Research in progress' };
+function helper() {
+  if (!S.panel) return '';
+  const r = about(), t = talk(r);
+  return `<aside class="as" data-k="as" aria-labelledby="as-h"><div class="ash"><span class="asi" aria-hidden="true"></span><div><h2 id="as-h" data-fk="as-h" tabindex="-1">Assistant</h2><p>${r ? `Looking at ${esc(r.p.name)}, ${esc(r.p.company)}` : `On ${PLACE[S.view]}`}</p></div>${b('talk', 'Close', 'txt', 'x')}</div><div class="asb">${
+    t.log.length ? `<div class="tkl">${t.log.map((x, i) => `<article data-k="tk${x.n}"><h4>${esc(x.q)}</h4>${said(r, x, i)}</article>`).join('')}</div>` : ''
+  }${r ? `<h3>About this research</h3><div class="tkc" role="group" aria-label="Questions about this research">${chips(r).map(([k, v]) => b('tq', v[0], 'chip', k)).join('')}</div>` : ''}<h3>About Preface</h3><div class="tkc fq" role="group" aria-label="Questions about Preface">${faqFor().map((f) => b('fq', f[1], 'chip', f[0])).join('')}</div></div><form class="tkf" data-fid="talk" novalidate><label for="t-q">Ask a question</label><div><input id="t-q" data-talk data-fk="t-q" value="${esc(t.q)}" maxlength="300" autocomplete="off"${t.err ? ' aria-invalid="true" aria-describedby="t-e"' : ''}><button class="b pri" data-fk="t-go"${t.busy ? ' disabled' : ''}>${t.busy ? 'Checking' : 'Ask'}</button></div>${t.err ? `<p class="err" id="t-e" role="alert">${esc(t.err)}</p>` : ''}<p class="hint">${r ? 'Answers use this research and how Preface works.' : 'Answers use how Preface works and your saved research.'} Asking never starts a search.</p></form></aside>`;
+}
+/* Under the email: what to look at before using it. Worked out from the run, so it changes with edits. */
+function ready_(r) {
+  const f = fnd(r, r.used), s = srcOf(r, f), un = (r.account?.list || []).filter((c) => c.state === 'uncertain').length, days = s.day ? (Date.now() - new Date(s.day)) / 864e5 : null, body = r.draft.body;
+  const l = [
+    linked(r) ? [1, 'The opening links to its source', `From ${s.pub}.`] : [0, 'The opening no longer links to a source', 'You changed its wording. Check it yourself, or restore it.'],
+    days === null ? [0, 'The finding has no date', 'Open the source to check it is still current.'] : days > 365 ? [0, 'The finding is over a year old', `Published ${s.long}.`] : [1, 'The finding is dated', `Published ${s.long}.`],
+    r.persona?.fit === 'unclear' ? [0, 'Their role isn’t confirmed', 'Check that this is part of their job.'] : [1, 'A page confirms the person', r.persona?.known || ''],
+    un ? [0, `${un} company ${un === 1 ? 'criterion is' : 'criteria are'} still unknown`, 'Missing information never counts against them.'] : [1, 'Every company criterion was settled', r.account?.prov ? 'These were assumptions from your offer.' : ''],
+  ];
+  return `<section class="bf" data-k="bf"><h3>Before you use it</h3><ul>${l.map(([ok, t, d]) => `<li class="${ok ? 'y' : 'n'}"><b><span class="sr">${ok ? 'Done. ' : 'To check. '}</span>${esc(t)}</b>${d ? `<span>${esc(sentence(d))}</span>` : ''}</li>`).join('')}</ul><div class="row">${b('talk', 'Ask about this research', 'sec', 'r')}${b('tshort', 'Make the email shorter', 'sec')}<span class="hint">${count_(body)} words</span></div></section>`;
 }
 /* Newest first, six at most. Asking the same thing again moves it up instead of repeating it. */
 let told = 0;
@@ -64,7 +77,13 @@ function tell(r, x) {
   say((x.q + '. ' + (x.short ? 'A shorter version is ready to preview.' : x.h.replace(/<[^>]+>/g, ' '))).replace(/\s+/g, ' ').slice(0, 400));
 }
 Object.assign(ACT, {
-  talk: () => { const t = talk(run()); t.open = t.open ? 0 : 1; },
+  talk: () => {
+    S.panel = S.panel ? 0 : 1;
+    S.menu = 0;
+    focusOn = S.panel ? 'as-h' : 'askb';
+  },
+  tshort: () => { S.panel = 1; ACT.tq('shorter'); focusOn = 'as-h'; },
+  fq: (k) => { const r = about(), f = FAQ.find((x) => x[0] === k); talk(r).err = ''; tell(r, { q: f[1], h: faqHtml(f) }); },
   tq: (k) => { const r = run(); talk(r).err = ''; tell(r, reply(r, k)); },
   tuse: (i) => {
     const r = run(), x = talk(r).log[+i];
@@ -86,22 +105,24 @@ Object.assign(ACT, {
   },
 });
 async function typed() {
-  const r = run(), t = talk(r), q = t.q.trim();
+  const r = about(), t = talk(r), q = t.q.trim();
   if (t.busy) return;
   t.err = (q.match(/\p{L}/gu) || []).length < 3 ? 'Type a question first.' : '';
   if (t.err) return render();
-  const k = intent(r, q);
+  const k = r && intent(r, q), f = !k && q.split(/\s+/).length <= 12 && FAQ.find((x) => x[3].test(q) && (!r || !/\b(they|their|them|he|she|his|her|this (company|person|prospect))\b/i.test(q)));
   if (k) { t.q = ''; tell(r, { ...reply(r, k), q }); return render(); }
+  if (f) { t.q = ''; tell(r, { q, h: faqHtml(f) }); return render(); }
   t.busy = 1;
   render();
-  const x = await api('POST', `/${r.id}/ask`, { q });
+  const x = await api('POST', r ? `/${r.id}/ask` : '/ask', { q });
   t.busy = 0;
   if (x.error) t.err = x.error.message;
   else {
     t.q = '';
-    tell(r, { q, h: x.answer.ok ? P_(x.answer.text) + x.answer.refs.map((z) => QUOTE_(r, z.s, z.quote)).join('') : `<p>The saved research doesn’t answer this. Finding out would need new research, which uses part of today’s free allowance.</p>${b('editp', 'Edit and research again', 'txt', 'q')}` });
+    tell(r, { q, h: x.answer.ok ? P_(x.answer.text) + x.answer.refs.map((z) => (r ? QUOTE_(r, z.s, z.quote) : '')).join('') : r ? `<p>The saved research doesn’t answer this. Finding out would need new research, which uses part of today’s free allowance.</p>${b('editp', 'Edit and research again', 'txt', 'q')}` : '<p>I don’t have an answer to that. I can explain how Preface works and what is in your saved research. Open a result to ask about it in detail.</p>' });
   }
   render();
 }
-document.addEventListener('input', (e) => { if ('talk' in e.target.dataset) { const t = talk(run()); t.q = e.target.value; t.err = ''; render(); } });
+document.addEventListener('input', (e) => { if ('talk' in e.target.dataset) { const t = talk(about()); t.q = e.target.value; t.err = ''; render(); } });
 document.addEventListener('submit', (e) => { if (e.target.dataset.fid === 'talk') typed(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.panel && e.target.closest?.('.as')) act($('#askb')); });

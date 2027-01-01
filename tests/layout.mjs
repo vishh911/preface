@@ -10,20 +10,23 @@ await page.route('**/api/**', (r) => r.fulfill({ contentType: 'application/json'
 await page.goto(U);
 await page.waitForFunction(() => S.load === 'ok');
 await page.evaluate((l) => { window.FIX = l; }, runs);
-const VIEWS = ['new', 'new+khilan', 'new+shashank', 'new+conflict', 'new+khilan+rize', 'new+typed', 'new+errors', 'new+quota', 'new+dock', 'new+list', 'new+target', 'how', 'how+dock2', 'history+needs', 'review+why', 'hold+why', 'long+why', 'review+talk', 'hold+talk', 'long+talk', ...runs.map((r) => r.tag), 'review+research', 'review+alt', 'review+flag', 'review+gone', 'review+copyfail', 'review+blank', 'long+research', 'long+stage5', 'long+src', 'history', 'history+ask', 'empty', 'offline'];
+const VIEWS = ['new', 'new+khilan', 'new+shashank', 'new+conflict', 'new+khilan+rize', 'new+typed', 'new+errors', 'new+quota', 'new+dock', 'new+list', 'new+target', 'how', 'how+dock2', 'next', 'next+panel', 'new+panel', 'import', 'import+file', 'history+queue', 'history+panel', 'history+needs', 'review+why', 'hold+why', 'long+why', 'review+talk', 'hold+talk', 'long+talk', ...runs.map((r) => r.tag), 'review+research', 'review+alt', 'review+flag', 'review+gone', 'review+copyfail', 'review+blank', 'long+research', 'long+stage5', 'long+src', 'history', 'history+ask', 'empty', 'offline'];
 const set = async (view) => {
   const [name, ...more] = view.split('+');
   await page.evaluate(([name, more]) => {
     const t = (k) => structuredClone(FIX.find((r) => r.tag === k));
     clear();
-    Object.assign(S, { ho: '', hq: '', ht: '', ref: 0, exs: 0, exp: {}, how: 'conflict', form: blank(), before: null, talk: {}, ex: null, err: {}, fail: null, load: 'ok', runs: [], cur: null, view: 'new', work: null, tab: 'research' });
+    Object.assign(S, { ho: '', hq: '', ht: '', ref: 0, panel: 0, queue: [], im: null, fs: null, exs: 0, exp: {}, how: 'conflict', form: blank(), before: null, talk: {}, ex: null, err: {}, fail: null, load: 'ok', runs: [], cur: null, view: 'new', work: null, tab: 'research' });
     if (['history', 'empty', 'offline'].includes(name)) { S.view = 'history'; if (name === 'history') S.runs = FIX.map((r) => ready(structuredClone(r))); if (name === 'offline') S.load = 'fail'; }
-    else if (name === 'how') S.view = 'how';
+    else if (['how', 'next', 'import'].includes(name)) S.view = name;
     else if (name !== 'new') { const r = ready(t(name)); S.runs = [r]; show(r); }
     render();
     for (const m of more) {
       const r = run();
-      if (m === 'list') S.exs = 1;
+      if (m === 'panel') { ACT.talk(); ACT.fq('techno'); }
+      else if (m === 'queue') S.queue = [{ key: 'a', p: { name: 'Bartholomew Featherstonehaugh-Cholmondeley', company: 'Donaudampfschifffahrtsgesellschaft' }, st: 'start' }, { key: 'b', p: { name: 'Ana Silva', company: 'Acme' }, st: 'wait' }, { key: 'c', p: { name: 'Li Wei', company: 'Acme' }, st: 'no', msg: 'You’ve reached today’s limit for new research. You can still open and edit saved runs.' }];
+      else if (m === 'file') { S.im = { name: 'a-rather-long-file-name-for-a-list-of-prospects-2027.xlsx', ...mapRows([['First name', 'Last name', 'Company', 'Title', 'Website'], ['Bartholomew', 'Featherstonehaugh-Cholmondeley', 'Donaudampfschifffahrtsgesellschaft', 'Chief Product Officer', 'example.com'], ['', '', 'Acme', '', ''], ['Ana', 'Silva', 'Acme', '', 'not a site']]) }; recheck(S.im); }
+      else if (m === 'list') S.exs = 1;
       else if (m === 'target') { S.ref = 1; Object.assign(S.form, { ideal: 'Online shops in Europe with Donaudampfschifffahrtsgesellschaft sized names', needs: 'Must sell online and hold stock in at least four different countries at once\nExclude agencies\nRegion\tEurope\tMust have' }); }
       else if (m === 'dock2') S.how = 'dock';
       else if (m === 'needs') S.ho = 'needs';
@@ -52,7 +55,7 @@ if (a !== 'contrast') {
   const SIZES = [[320, 568], [360, 800], [375, 812], [390, 844], [412, 915], [430, 932], [519, 800], [520, 800], [600, 900], [640, 400], [641, 900], [768, 1024], [820, 1180], [844, 390], [859, 900], [860, 900], [1024, 768], [1179, 800], [1180, 800], [1280, 720], [1280, 800], [1365, 768], [1366, 768], [1440, 900], [1536, 960], [1920, 1080], [2560, 1440]];
   for (const [w, h] of SIZES.filter((_, i) => i % of === +a)) {
     await page.setViewportSize({ width: w, height: h });
-    await page.waitForFunction((w) => S.w === w || S.w === document.querySelector('#app').clientWidth, w); // the page has reacted to the new size
+    await page.waitForFunction((w) => S.aw === w || S.aw === document.querySelector('#app').clientWidth, w); // the page has reacted to the new size
     await page.waitForTimeout(150);
     for (const v of VIEWS) {
       await set(v);
@@ -66,6 +69,12 @@ if (a !== 'contrast') {
         return e.offsetWidth && s.clipPath === 'none' && s.visibility !== 'hidden' && !e.closest('.sr');
       };
       if (scr.scrollWidth > scr.clientWidth + 1) out.push('sideways scroll');
+      // Scrolled out of its own list, or behind the assistant where it covers the page on purpose
+      const over = app.querySelector('.bd:not(.dock) > .as'), hid = (e) => {
+        if (over && e.closest('.scr')) return true;
+        const box = e.closest('.asb'), r = R(e), c = box && R(box);
+        return c && (r.bottom > c.bottom + 1 || r.top < c.top - 1);
+      };
       for (const e of app.querySelectorAll('button,a,input,textarea,h1,h2,h3,p,dd,dt,small')) {
         if (!seen(e) || e.closest('.ref')) continue;
         const r = R(e);
@@ -74,7 +83,7 @@ if (a !== 'contrast') {
           out.push('clipped ' + (e.dataset.fk || e.tagName));
       }
       const boxes = [...app.querySelectorAll('.b:not(.txt),.cl-b,.pl b,.pile>span,.fb,.oc>*:not(.hr),.psg,.rsn,.warn,.stop')].filter(
-        (e) => seen(e) && e.innerText.trim(),
+        (e) => seen(e) && e.innerText.trim() && !hid(e),
       );
       for (let i = 0; i < boxes.length; i++)
         for (let j = i + 1; j < boxes.length; j++) {

@@ -9,7 +9,7 @@
 | Finds a real signal and judges relevance | Met. Needs a link to the person and to the offer, each with a passage |
 | A person reviews before anything is sent | Met. It can't send |
 | Live view of each stage | Met. Each step is real work on the server |
-| Dashboard of history, status and outputs | Met. History and Needs review, kept for 24 hours |
+| Dashboard of history, status and outputs | Met. All research and Needs review, kept for 24 hours |
 | 2 to 4 meaningful edge cases | Met. Out-of-date title or employer, a colleague's news, no link to the offer, a confirmed exclusion |
 | Live link and five-minute video | Waiting for deployment and your recording |
 

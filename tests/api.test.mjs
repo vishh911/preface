@@ -124,6 +124,20 @@ test('runs', all, async (t) => {
   await t.test('a specific event wins over a general remark the model preferred', async () => { const r = await visitor().full('Vaguepick'), f = r.findings.find((x) => x.id === r.used); assert.equal(f.name, 'Order changes'); assert.match(f.best, /specific/); });
   await t.test('news more than two years old is never the opening', async () => { const r = await visitor().full('Stale'), f = r.findings.find((x) => x.name === 'Order changes'); assert.equal(r.status, 'hold'); assert.match(f.why, /too old/); });
   await t.test('a set-aside finding gives the failed check as its reason, never praise', async () => { const r = await visitor().full('Northwind'), f = r.findings.find((x) => x.name === 'Returns desk'); assert.equal(f.why, 'The page credits Omar Quill, not Dana.'); });
+  await t.test('the assistant answers from the guide and this visitor’s own results only', async () => {
+    const v = visitor(), r = await v.full('Listed'), ask = (q, w = v) => w('POST', '/ask', { q });
+    assert.equal((await ask('What does Juno do for shoppers?')).answer?.refs?.length || 0, 0, 'no passages without an open result');
+    assert.ok((await ask('explain technographic fit')).answer.ok);
+    assert.equal((await ask('xqzv plmk', visitor())).answer.ok, 0, 'nothing relevant and nothing saved: no model call');
+    assert.equal((await ask(' ')).code, 422);
+    for (let i = 0; i < 8; i++) await ask('explain technographic fit');
+    assert.equal((await ask('explain technographic fit')).code, 429);
+    assert.equal(r.status, 'review');
+  });
+  await t.test('the list says how much new research is left', async () => {
+    const v = visitor(), a = (await v('GET', '')).left; await v.full('Counted'); const b = (await v('GET', '')).left;
+    assert.ok(Number.isInteger(a) && b < a);
+  });
   await t.test('questions: grounded in this run only, refused without evidence, no search', async () => {
     const v = visitor(), r = await v.full('Curious'), ask = async (q) => v('POST', `/${r.id}/ask`, { q }), a = await calls();
     const good = await ask('What does Juno do?');

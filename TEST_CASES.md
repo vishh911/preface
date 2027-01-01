@@ -36,3 +36,17 @@ All before the final testing phase, which made no live calls.
 - Stopping could lose to a stage already in progress.
 
 Not tested: see KNOWN_ISSUES.md.
+
+## Change round of 1 January 2027, evening
+
+| Area | What is checked | Where |
+|---|---|---|
+| Lists | CSV and .xlsx read in the browser, quoted cells, other separators, unknown columns, repeats, rows with no name, damaged and empty files, HTML in a cell stays text, five at most | `browser.mjs many` |
+| Waiting list | One run at a time, each with its own outcome, remove, refresh keeps the rest, a second search waits its turn | `browser.mjs many` |
+| Moving between results | Previous, next, switcher, download as CSV with formulas kept as text | `browser.mjs many` |
+| Research again, skip, stop, continue, leave and return | Ends on the same result with its draft | `browser.mjs many` |
+| Assistant | Opens on every screen, common questions make no call, unusual ones make one, says when it doesn't know, Escape, sits beside the page or covers it on small screens | `browser.mjs helper`, `ask`, `api.test.mjs` |
+| FAQ | Same text on the page, in structured data and in the assistant | `site.test.mjs` |
+| What's next | Every unbuilt connection says Planned | `browser.mjs many` |
+
+Changed on purpose: questions moved from the result page to the assistant, so the tests open it with the Ask button. The layout checker now ignores what the assistant covers on small screens, and answers scrolled out of its list. "History" is now "All research".

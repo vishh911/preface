@@ -14,3 +14,6 @@
 
 ## Not tested
 Real phones and tablets, real Safari, screen readers, and high traffic. WebKit and phone sizes were emulated.
+
+- An imported list is researched one prospect at a time, and only while the tab stays open. Five at most start together, within the daily limit of 8 per visitor and 20 for everyone.
+- Older `.xls` files aren't read. Only the first sheet of an `.xlsx` file is used.

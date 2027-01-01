@@ -9,8 +9,8 @@ for (const [w, dark] of [[1440, 0], [1440, 1], [390, 0], [390, 1]]) {
   await p.goto('http://127.0.0.1:8790/');
   await p.waitForFunction(() => S.load === 'ok');
   await p.addScriptTag({ path: 'node_modules/axe-core/axe.min.js' });
-  for (const v of ['new', 'target', 'how', 'history', ...runs.map((r) => r.tag)]) {
-    await p.evaluate(([v, all]) => { S.ref = 0; S.talk = {}; window.AFTER = () => { const r = run(); if (r && !live(r)) { ACT.talk(); ACT.tq('unknown'); if (r.draft) ACT.tq('shorter'); render(); } }; S.exp = { co: 1, pe: 1, no: 1, ot: 1 }; if (v === 'target') { S.view = 'new'; S.ref = S.exs = 1; S.form.needs = 'Must sell online'; } else if (['new', 'history', 'how'].includes(v)) { S.exs = 0; S.form = blank(); S.view = v; S.runs = v === 'history' ? all.map(ready) : []; } else { const r = ready(all.find((x) => x.tag === v)); S.runs = [r]; show(r); } render(); }, [v, runs]);
+  for (const v of ['new', 'target', 'how', 'next', 'import', 'history', ...runs.map((r) => r.tag)]) {
+    await p.evaluate(([v, all]) => { S.ref = 0; S.talk = {}; S.panel = 0; S.im = null; if (v === 'import') { S.im = { name: 'a.csv', ...mapRows([['Name', 'Company'], ['Ana Silva', 'Acme'], ['', 'Acme']]) }; recheck(S.im); } window.AFTER = () => { const r = run(); if (r && !live(r)) { ACT.talk(); ACT.tq('unknown'); if (r.draft) ACT.tq('shorter'); render(); } }; S.exp = { co: 1, pe: 1, no: 1, ot: 1 }; if (v === 'target') { S.view = 'new'; S.ref = S.exs = 1; S.form.needs = 'Must sell online'; } else if (['new', 'history', 'how', 'next', 'import'].includes(v)) { S.exs = 0; S.form = blank(); S.view = v; S.runs = v === 'history' ? all.map(ready) : []; } else { const r = ready(all.find((x) => x.tag === v)); S.runs = [r]; show(r); } render(); }, [v, runs]);
     await p.evaluate(() => { if (S.view === 'run') AFTER(); });
     await p.waitForTimeout(300);
     const out = await p.evaluate(() => axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }).then((r) => r.violations.map((x) => `${x.id} (${x.nodes.length}): ${x.nodes[0].target} ${x.nodes[0].failureSummary.split('\n')[1] || ''}`)));

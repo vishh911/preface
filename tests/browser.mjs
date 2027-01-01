@@ -1,6 +1,7 @@
 // Behaviour in a real browser against the local Worker and stand-in services.
 //   node tests/browser.mjs <part> [chromium|firefox|webkit]
 import { chromium, firefox, webkit } from 'playwright';
+import { deflateRawSync } from 'node:zlib';
 const [part, engine = 'chromium'] = process.argv.slice(2), U = 'http://127.0.0.1:8790/';
 const OFFER = 'We test how AI assistants handle ambiguous requests before release.', DOCK = 'We schedule warehouse loading docks for carriers.';
 const tag = Math.random().toString(36).slice(2, 6), END = process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End';
@@ -30,7 +31,122 @@ async function open(w = 1440, h = 900, o = {}) {
   return p;
 }
 const end = async (p, at = '') => { ok(!p.bad.length, at + 'no page errors: ' + p.bad.slice(0, 3)); await p.context().close(); };
+/* A small .xlsx, written the way Excel does: shared strings, a skipped cell, and a zip with a central directory */
+function xlsx(rows) {
+  const ss = [...new Set(rows.flat().filter(Boolean))], files = {
+    'xl/workbook.xml': '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Leads" sheetId="1" r:id="rId7"/></sheets></workbook>',
+    'xl/_rels/workbook.xml.rels': '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId7" Target="worksheets/sheet3.xml"/></Relationships>',
+    'xl/sharedStrings.xml': `<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${ss.map((t) => `<si><r><t>${t.slice(0, 2)}</t></r><r><t>${t.slice(2)}</t></r></si>`).join('')}</sst>`,
+    'xl/worksheets/sheet3.xml': `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${rows.map((r, y) => `<row r="${y + 1}">${r.map((t, x) => (t ? `<c r="${'ABCDEF'[x]}${y + 1}" t="s"><v>${ss.indexOf(t)}</v></c>` : '')).join('')}</row>`).join('')}</sheetData></worksheet>`,
+  };
+  const parts = [], dir = []; let at = 0;
+  for (const [n, t] of Object.entries(files)) {
+    const raw = Buffer.from(t), z = deflateRawSync(raw), nb = Buffer.from(n), h = Buffer.alloc(30), c = Buffer.alloc(46);
+    h.writeUInt32LE(0x04034b50, 0); h.writeUInt16LE(8, 8); h.writeUInt32LE(z.length, 18); h.writeUInt32LE(raw.length, 22); h.writeUInt16LE(nb.length, 26);
+    c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(8, 10); c.writeUInt32LE(z.length, 20); c.writeUInt32LE(raw.length, 24); c.writeUInt16LE(nb.length, 28); c.writeUInt32LE(at, 42);
+    parts.push(h, nb, z); dir.push(c, nb); at += 30 + nb.length + z.length;
+  }
+  const d = Buffer.concat(dir), e = Buffer.alloc(22);
+  e.writeUInt32LE(0x06054b50, 0); e.writeUInt16LE(4, 8); e.writeUInt16LE(4, 10); e.writeUInt32LE(d.length, 12); e.writeUInt32LE(at, 16);
+  return Buffer.concat([...parts, d, e]);
+}
 const PARTS = {
+  async many() {
+    for (const [w, h] of [[1440, 900], [390, 844]]) {
+      const p = await open(w, h), at = (s) => `${w}: ${s}`, file = (name, buffer) => p.setInputFiles('#im-file', { name, mimeType: 'text/csv', buffer: Buffer.from(buffer) }).then(() => p.waitForFunction(() => S.im && !S.im.busy)).then(() => p.waitForTimeout(30)), co = (x) => `${x} ${tag}${w}${engine[0]}`;
+      await p.nav('next');
+      ok((await p.$$('#app .ig em')).length === 9 && (await p.$$eval('#app .ig em', (l) => l.filter((e) => e.textContent === 'Planned').length)) === 8 && /not connected yet/.test(await p.text('.nk')), at('every unbuilt connection says Planned'));
+      await p.hit('import:n');
+      ok(/Working preview/.test(await p.text('.im')) && /#import$/.test(p.url()), at('import opens from What’s next'));
+      await file('bad.pdf', 'x');
+      ok(/Use a CSV or \.xlsx file/.test(await p.text('.im')), at('wrong file type explained'));
+      await file('broken.xlsx', 'not a zip');
+      ok(/couldn’t read this file/.test(await p.text('.im')), at('damaged Excel file explained'));
+      await file('empty.csv', 'Name,Company\n');
+      ok(/no rows/.test(await p.text('.im')), at('empty file explained'));
+      await file('odd.csv', 'Who;Where\nDana Reyes;Acme\n');
+      ok(/couldn’t tell which columns/.test(await p.text('.im')) && !(await p.evaluate(() => S.im.list.some((x) => x.on))), at('unknown columns are asked about'));
+      await p.selectOption('#app [data-map=name]', '0'); await p.selectOption('#app [data-map=company]', '1');
+      ok(/1 of 1 rows can be used/.test(await p.text('.im')), at('choosing columns fixes it'));
+      await file('list.csv', '\uFEFFFirst Name,Last Name,Company Name,Job Title,Website\r\n' + [`Dana,Reyes,"${co('Listone')}",,`, `,,Nobody Ltd,,`, `Dana,Reyes,${co('Listtwo')},Head of Payments,`, `dana,reyes,${co('LISTTWO')},,`, `Dana,Reyes,"Quote ""Q"", Inc",,https://www.site.com/about`, `Dana,Reyes,NoSite,,not a site`, '<img src=x onerror=alert(1)>,X,Evil,,', ...[1, 2, 3].map((i) => `Dana,Reyes,Extra${i},,`)].join('\r\n'));
+      const l = await p.evaluate(() => S.im.list.map((x) => [x.p.name, x.p.company, x.p.domain, x.bad, x.on]));
+      ok(l.length === 10 && l[1][3] === 'No name' && l[3][3] === 'Repeated in the file' && l[4][1] === 'Quote "Q", Inc' && l[4][2] === 'site.com' && /Website/.test(l[5][3]), at('rows read and checked'));
+      ok(l.filter((x) => x[4]).length === 5 && (await p.$$('#app [data-row]:not([disabled])')).length === 5 && !(await p.has('.im img')), at('five at most, and a cell is never treated as HTML'));
+      for (const i of [4, 6, 7]) await p.click(`#app [data-fk="row-${i}"]`);
+      await p.hit('imgo:');
+      ok(/Enter what you sell/.test(await p.text('.im')) && !(await p.evaluate(() => S.runs.length)), at('needs an offer first'));
+      await p.fill('#f-offer', OFFER);
+      await p.hit('imgo:');
+      ok((await p.evaluate(() => S.view)) === 'history' && (await p.has('.qu')), at('list shows who is waiting'));
+      await p.waitForFunction(() => S.runs.length === 2 && !S.queue.length && S.runs.every((r) => !live(r)), null, { timeout: 25000 });
+      ok((await p.evaluate(() => S.runs.map((r) => r.status).sort().join())) === 'confirm,review' || (await p.evaluate(() => S.runs.map((r) => r.status).join())) === 'review,review', at('each prospect gets their own outcome: ' + (await p.evaluate(() => S.runs.map((r) => r.status).join()))));
+      await p.evaluate(() => ACT.import()); await p.evaluate(() => render());
+      await p.setInputFiles('#im-file', { name: 'Leads.xlsx', mimeType: 'application/octet-stream', buffer: xlsx([['Company', 'Notes', 'Contact Name', 'Role'], [co('Listone'), '', 'Dana Reyes', ''], [co('Listthree'), 'note', 'Dana Reyes', ''], [co('Listfour'), '', 'Dana Reyes', '']]) });
+      await p.waitForFunction(() => S.im && !S.im.busy); await p.waitForTimeout(30);
+      const x = await p.evaluate(() => S.im.list?.map((x) => [x.p.name, x.p.company, x.note, x.on]));
+      ok(x?.length === 3 && x[1][0] === 'Dana Reyes' && x[1][1].startsWith('Listthree') && /Already/.test(x[0][2]) && !x[0][3] && x[2][3], at('Excel file read, earlier prospects left unticked: ' + JSON.stringify(x)));
+      await p.fill('#f-offer', OFFER);
+      await p.hit('imgo:');
+      await p.click('#app [data-act=qdrop]');
+      await p.reload();
+      await p.waitForFunction(() => S.load === 'ok' && S.runs.length === 3 && !S.queue.length && S.runs.every((r) => !live(r)), null, { timeout: 25000 });
+      ok(await p.evaluate(() => !S.runs.some((r) => r.p.company.startsWith('Listfour'))), at('a removed prospect never runs, and a refresh keeps the rest going'));
+      // Moving between results
+      await p.nav('history');
+      await p.click('#app tbody .hb');
+      const one = await p.evaluate(() => S.cur);
+      await p.hit('sw-n');
+      const two = await p.evaluate(() => S.cur);
+      ok(two !== one && /2 of 3/.test(await p.text('.sw')) && (await p.evaluate(() => document.querySelector('.sum p').innerText.includes(run().p.company))), at('Next opens the next result'));
+      await p.selectOption('#app [data-go]', one);
+      await p.waitForTimeout(40);
+      ok((await p.evaluate(() => S.cur)) === one, at('the switcher opens the chosen result'));
+      const [d] = await Promise.all([p.waitForEvent('download'), p.hit('backlist:').then(() => p.hit('export:'))]), text = await (await import('node:fs/promises')).readFile(await d.path(), 'utf8');
+      ok(text.split('\r\n').length >= 4 && /Order cancellations/.test(text) && text.includes('https://'), at('results download as CSV'));
+      ok((await p.evaluate(() => csv([['=1+1', '+a', 'ok "q"']]))) === ["'=1+1", "'+a", 'ok ""q""'].map((c) => '"' + c + '"').join(','), at('a formula in the download stays text'));
+      // A second search started while one runs waits its turn
+      await p.nav('new'); await p.fillin('Firstup'); await p.hit('go'); await p.waitForFunction(() => S.view === 'run');
+      await p.nav('new'); await p.fillin('Secondup'); await p.hit('go');
+      await p.waitForFunction(() => S.runs.length === 5 && S.runs.every((r) => !live(r)), null, { timeout: 25000 });
+      ok(true, at('new research during a run waits, then runs'));
+      // The path reported in review: research again, skip to the result, stop, continue, leave and return
+      await p.click('#app tbody .hb');
+      await p.hit('again:');
+      await p.waitForFunction(() => S.view === 'run' && live(run()));
+      if (await p.has('[data-act=skip]')) await p.click('#app [data-act=skip]');
+      const mine = await p.evaluate(() => S.cur);
+      await p.click('#app [data-act=halt]');
+      await p.waitForFunction(() => !live(run()) && !S.work);
+      const st = await p.evaluate(() => run().status);
+      if (st === 'stopped') { ok(/You stopped this research/.test(await p.text()), at('stopped')); await p.hit('retry:'); }
+      await p.nav('how');
+      await p.nav('history');
+      await p.hit('openrun:' + mine);
+      await p.done();
+      ok((await p.evaluate(() => S.cur)) === mine && /Hi Dana/.test(await p.evaluate(() => run().draft.body)) && (await p.$$('#app .bf li')).length === 4, at('again, stop, continue, leave and return ends on the same result'));
+      await end(p, at(''));
+    }
+  },
+  async helper() {
+    for (const [w, h] of [[1440, 900], [390, 844]]) {
+      const p = await open(w, h), at = (s) => `${w}: ${s}`, sent = [];
+      p.on('request', (r) => /\/ask$/.test(r.url()) && sent.push(r.url()));
+      const type = async (q) => { await p.fill('#t-q', q); await p.hit('t-go'); await p.waitForFunction(() => !talk(about()).busy); await p.waitForTimeout(30); };
+      for (const v of ['new', 'how', 'next', 'history']) { await p.nav(v); if (!(await p.has('.as'))) await p.hit('askb'); ok((await p.$$('#app .fq button')).length === 7 && !/About this research/.test(await p.text('.as')), at('opens on ' + v)); }
+      ok(await p.evaluate(() => document.querySelector('.scr').scrollWidth <= document.querySelector('.scr').clientWidth), at('the page still fits beside it'));
+      await type('what is technographic fit?');
+      ok(/technology a company uses/.test(await p.text('.tkl article')) && !sent.length, at('technographic fit is answered with no call'));
+      await type('does it link up with hubspot');
+      ok(/Not yet/.test(await p.text('.tkl article')) && !sent.length, at('planned connections are not claimed'));
+      await type('Juno please');
+      ok(sent.length === 1 && /Juno|don’t have an answer/.test(await p.text('.tkl article')), at('an unusual question goes to the server once'));
+      await type('tell me about the weather');
+      ok(/don’t have an answer/.test(await p.text('.tkl article')), at('says when it doesn’t know'));
+      await p.focus('#t-q'); await p.keyboard.press('Escape'); await p.waitForTimeout(40);
+      ok(!(await p.has('.as')) && (await p.evaluate(() => document.activeElement.id)) === 'askb', at('Escape closes it and returns focus'));
+      await end(p, at(''));
+    }
+  },
   async target() {
     for (const [w, h] of [[1440, 900], [390, 844]]) {
       const p = await open(w, h), at = (s) => `${w}: ${s}`, rules = () => p.$$eval('#app .rl li', (l) => l.map((e) => `${e.querySelector('select').value}:${e.querySelector('span').innerText}`));
@@ -90,7 +206,9 @@ const PARTS = {
       await p.hit('hclear:');
       ok((await p.$$('#app tbody tr')).length === 3 && /3 runs, 2 prospects/.test(await p.text('.hb0')), at('counts come from saved runs: ' + (await p.text('.hb0 .hint'))));
       await p.nav('how');
-      for (const [k, re] of [['conflict', /drafting pauses/], ['shashank', /quotes a colleague/], ['dock', /on hold/]]) { await p.hit('case:' + k); ok(re.test(await p.text('.hwd')) && /Illustration/.test(await p.text('.hwd')), at('how it works: ' + k)); }
+      for (const [k, re] of [['conflict', /drafting pauses/], ['shashank', /quotes a colleague/], ['dock', /on hold/]]) { await p.hit('case:' + k); ok(re.test(await p.text('.fx')) && /Illustration/.test(await p.text('.hwd')) && (await p.$$('#app .fl .hit')).length === 1, at('how it works: ' + k)); }
+      await p.hit('fstep:2');
+      ok(/five public pages/.test(await p.text('.fx')), at('a step explains itself'));
       await p.hit('tryit:dock');
       ok(/warehouse/.test(await p.inputValue('#f-offer')) && /outreach is on hold/.test(await p.text('.ov')), at('try an example from How it works'));
       await end(p, at(''));
@@ -258,7 +376,8 @@ const PARTS = {
       ok(/Outreach on hold/.test(await p.text()) && /loading docks/.test(await p.text('section.stop')) && !(await p.has('[data-fk="copy:"]')) && !/Fits both/.test(await p.text('.iso')), at('hold explains the gap, no draft'));
       await p.hit('editoffer:x');
       ok(await p.evaluate(() => document.activeElement.id === 'f-offer' && document.activeElement.value.includes('docks')), at('edit offer'));
-      await p.click('#app [data-act=torun]');
+      await p.nav('history');
+      await p.click('#app tbody .hb');
       ok(/Outreach on hold/.test(await p.text()), at('back to the run'));
       await p.hit('editoffer:x');
       await p.fill('#f-offer', OFFER);
@@ -305,8 +424,8 @@ const PARTS = {
       const type = async (q) => { await p.fill('#t-q', q); await p.hit('t-go'); await p.waitForFunction(() => !talk(run()).busy && (talk(run()).err || !talk(run()).q)); await p.waitForTimeout(30); };
       await p.go('Talky');
       ok(!(await p.has('#t-q')), at('closed until asked for'));
-      await p.hit('talk');
-      const asked = await p.$$eval('#app .tkc button', (l) => l.map((e) => e.innerText));
+      await p.hit('askb');
+      const asked = await p.$$eval('#app .tkc:not(.fq) button', (l) => l.map((e) => e.innerText));
       ok(asked.length === 9 && !asked.includes('Why is there no draft?'), at('questions fit the outcome: ' + asked.length));
       for (const q of asked) { await p.click(`#app .tkc button:text-is("${q}")`); ok((await p.text('.tkl article h4')) === q && (await p.text('.tkl article')).length > q.length + 25, at('answers ' + q)); }
       ok((await p.$$('#app .tkl article')).length === 6 && !sent.length, at('suggested questions make no call, six kept'));
@@ -333,15 +452,17 @@ const PARTS = {
       await p.click('#app [data-act=tback]');
       ok((await p.body()) === before && (await p.evaluate(() => !!linked(run()))), at('longer version comes back exactly'));
       await p.click('#app .tkc button:text-is("Make the email shorter")');
+      if (w < 860) await p.hit('askb'); // it covers the email on a phone
       await p.editor();
       await p.pick('One pair');
       await p.keyboard.type('Two pairs');
       const mine = await p.body();
-      await p.click('#app [data-act=tuse]').catch(() => {});
+      if (w < 860) await p.hit('askb');
+      await p.click('#app [data-act=tuse]');
       ok((await p.body()) === mine, at('my own edit is never overwritten by an old preview'));
       const first = await p.evaluate(() => S.cur);
       await p.go('Silent', { offer: DOCK }, 'hold');
-      await p.hit('talk');
+      if (!(await p.has('.as'))) await p.hit('askb');
       ok(!(await p.has('.tkl')) && /Why is there no draft/.test(await p.text('.tkc')) && !/Make the email/.test(await p.text('.tkc')), at('another run starts empty'));
       await p.click('#app .tkc button:text-is("Why is there no draft?")');
       ok(/loading docks/.test(await log()) && !/cancel an order/.test(await log()), at('no answer crosses between runs'));
@@ -363,7 +484,7 @@ const PARTS = {
       await p.goto(U + '#run-00000000000000000000');
       await p.reload();
       await p.waitForFunction(() => S.load === 'ok' && S.view === 'history');
-      ok(true, at('an unknown run address opens History'));
+      ok(true, at('an unknown run address opens All research'));
       await end(p, at(''));
     }
     // The server fails while research is running

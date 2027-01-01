@@ -48,7 +48,7 @@ const server = createServer(async (req, res) => {
     const results = b.urls.map((u) => ({ url: u, raw_content: page(co, Object.keys(KINDS)[+new URL(u).searchParams.get('p') - 1]) || '' })).filter((r) => !(co.startsWith('Onepage') && r.url.includes('p=3')));
     return send(200, { results });
   }
-  const kind = b.response_format.json_schema.name, x = JSON.parse(b.messages[1].content), co = x.prospect.company, name = x.prospect.name;
+  const kind = b.response_format.json_schema.name, x = JSON.parse(b.messages[1].content), co = x.prospect?.company || 'Preface', name = x.prospect?.name || '';
   calls[kind]++;
   companies[co] = 1;
   const n = nth(co + kind), ok = (o) => send(200, { choices: [{ finish_reason: 'stop', message: { content: typeof o === 'string' ? o : JSON.stringify(o) } }], usage: { total_tokens: 1000 } });

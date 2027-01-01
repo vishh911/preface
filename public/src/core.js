@@ -104,8 +104,14 @@ const fresh = (keep = {}) => ({
   hq: '', // History: search, outcome, tier
   ho: '',
   ht: '',
-  how: 'conflict',
-  talk: {}, // questions asked, kept per run
+  how: 'khilan',
+  fs: null, // step opened in the flow diagram
+  still: 0, // flow diagrams paused
+  queue: [], // prospects waiting their turn
+  im: null, // the file being imported
+  left: null, // new research still allowed today
+  talk: {},
+  panel: 0, // the assistant // questions asked, kept per run
   menu: 0,
   paused: 0,
   dim: 0,
@@ -458,22 +464,29 @@ function stop(r) {
 }
 const stopBox = (r) => {
   const s = stop(r);
-  return `<section class="stop" data-k="stop-${r.status}"><h2 tabindex="-1">${s.h}</h2><p>${s.p}</p>${part(r)}${s.x}${s.a ? `<div class="row">${s.a}</div>` : ''}${S.msg ? `<p class="err" role="alert">${esc(S.msg)}</p>` : ''}</section>${['hold', 'confirm'].includes(r.status) ? why3(r) : ''}${askBox(r)}`;
+  return `<section class="stop" data-k="stop-${r.status}"><h2 tabindex="-1">${s.h}</h2><p>${s.p}</p>${part(r)}${s.x}${s.a ? `<div class="row">${s.a}</div>` : ''}${S.msg ? `<p class="err" role="alert">${esc(S.msg)}</p>` : ''}</section>${['hold', 'confirm'].includes(r.status) ? why3(r) : ''}${''}`;
 };
 const back = () => (run() ? `<p class="bk">${b('torun', `Back to ${esc(run().p.name)}’s research`, 'txt')}</p>` : '');
 const histNote = () =>
   `<p class="hint">Only this browser can open these runs. Each one is deleted after 24 hours. ${S.ask ? `Delete all ${S.runs.length} now? ${b('clearyes', 'Delete history', 'txt')} ${b('clearno', 'Keep it', 'txt')}` : b('clearask', 'Clear history', 'txt')}</p>${S.msg ? `<p class="err" role="alert">${esc(S.msg)}</p>` : ''}`;
 const histEmpty = () =>
   S.load === 'ok'
-    ? `<div class="he"><h1 tabindex="-1">History</h1><p>Your research will appear here after your first run.</p>${b('new', 'New research', 'pri', 'e')}</div>`
+    ? `<div class="he"><h1 tabindex="-1">All research</h1><p>Your research will appear here after your first run.</p>${b('new', 'New research', 'pri', 'e')}</div>`
     : S.load === 'wait'
-      ? `<div class="he"><h1 tabindex="-1">History</h1><p>Loading your saved research.</p></div>`
-      : `<div class="he"><h1 tabindex="-1">History</h1><p>We couldn’t load your saved research. Check your connection, or try again in a moment.</p>${b('reload', 'Try again', 'pri')}</div>`;
+      ? `<div class="he"><h1 tabindex="-1">All research</h1><p>Loading your saved research.</p></div>`
+      : `<div class="he"><h1 tabindex="-1">All research</h1><p>We couldn’t load your saved research. Check your connection, or try again in a moment.</p>${b('reload', 'Try again', 'pri')}</div>`;
 
 /* ---------- Render ---------- */
 let last = '';
+/* The assistant sits beside the page when both fit, and the page is laid out for the width left */
+const docked = () => !!S.panel && S.aw >= 1260;
 function render() {
   sync();
+  const at = S.view + S.cur;
+  // On a small screen it covers the page, so moving somewhere else closes it
+  if (S.panel && !docked() && S.at && S.at !== at) S.panel = 0;
+  S.at = at;
+  if (S.aw) S.w = S.aw - (docked() ? 400 : 0);
   const app = $('#app'),
     r = run(),
     kind = S.view === 'run' && !r ? 'history' : S.view === 'run' ? (live(r) ? 'running' : r.status === 'review' ? 'review' : 'stop') : S.view;
@@ -667,6 +680,7 @@ const ACT = {
   },
   case: (v) => {
     S.how = v;
+    S.fs = null;
   },
   tryit: (v) => {
     ACT.new();
@@ -708,6 +722,8 @@ const ACT = {
     drive(S.cur);
   },
   torun: () => {
+    flush();
+    S.menu = 0;
     if (run()) S.view = 'run';
   },
   load: (v) => {

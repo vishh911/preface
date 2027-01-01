@@ -398,16 +398,17 @@ export async function redraft(env, r, id) {
 
 /* ---- Questions about one finished run ---- */
 // Uses only this run's saved evidence and the smaller model. An answer without a real reference, or with a number the evidence lacks, is not shown.
-export async function answer(env, r, pool, q) {
+export async function answer(env, r, pool, q, more = {}) {
   const facts = {}, src = {};
   const put = (id, text, s, quote) => { if (text) { facts[id] = clip(text, 420); src[id] = { s: s || '', quote: clip(quote || '', 240) }; } };
-  for (const c of r.account?.list || []) put(c.id, `Company criterion "${c.t}": ${c.state}. ${c.note}`, c.s, c.quote);
-  for (const f of r.findings) put(f.id, `${f.id === r.used ? 'Finding used in the email' : f.st === 'fits' ? 'Finding that also fits' : 'Finding set aside'}: ${f.fact} "${f.quote}" ${f.why}`, f.s, f.quote);
-  const all = Object.entries(pool).flatMap(([s, l]) => (r.sources[s]?.state === 'read' ? l.map((t, i) => ({ s, t, k: `${s}.${i + 1}` })) : [])), want = new Set(keywords(q));
+  for (const [k, t] of Object.entries(more)) put(k, t);
+  if (r) for (const c of r.account?.list || []) put(c.id, `Company criterion "${c.t}": ${c.state}. ${c.note}`, c.s, c.quote);
+  if (r) for (const f of r.findings) put(f.id, `${f.id === r.used ? 'Finding used in the email' : f.st === 'fits' ? 'Finding that also fits' : 'Finding set aside'}: ${f.fact} "${f.quote}" ${f.why}`, f.s, f.quote);
+  const all = Object.entries(r ? pool : {}).flatMap(([s, l]) => (r.sources[s]?.state === 'read' ? l.map((t, i) => ({ s, t, k: `${s}.${i + 1}` })) : [])), want = new Set(keywords(q));
   const near = all.map((x) => ({ ...x, n: keywords(x.t).filter((w) => want.has(w)).length })).filter((x) => x.n).sort((a, b) => b.n - a.n).slice(0, 5);
   for (const x of near) put(x.k, x.t, x.s, x.t);
   const use = { calls: 0, tokens: 0 };
-  const o = await ask(env, { use }, ANSWER, { question: q, prospect: { name: r.p.name, title: r.p.title, company: r.p.company }, offer: r.p.offer, outcome: r.status, evidence: facts });
+  const o = await ask(env, { use }, ANSWER, r ? { question: q, prospect: { name: r.p.name, title: r.p.title, company: r.p.company }, offer: r.p.offer, outcome: r.status, evidence: facts } : { question: q, evidence: facts });
   const refs = [...new Set(o.refs)].filter((k) => facts[k]).slice(0, 3), text = clip(plainLine(o.answer), 420);
   const good = o.answerable && text && refs.length && !steering(text) && !strayNumbers(text, refs.map((k) => facts[k]).join(' ')).length;
   return good ? { ok: 1, text, refs: refs.filter((k) => src[k].s).map((k) => ({ s: src[k].s, quote: src[k].quote })) } : { ok: 0 };

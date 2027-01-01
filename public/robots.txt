@@ -10,3 +10,5 @@ Disallow: /api/
 User-agent: *
 Allow: /
 Disallow: /api/
+
+Sitemap: https://preface.vishh911.workers.dev/sitemap.xml

@@ -87,11 +87,11 @@ document.addEventListener('visibilitychange', () => {
 /* ---------- Back and Forward ----------
    Each screen has its own address after the #, which never leaves the browser. A run's address only opens in the browser that made it. */
 let routed = 0;
-const spot = () => (S.view === 'run' && S.cur ? '#run-' + S.cur : S.view === 'history' ? (S.ho === 'needs' ? '#needs-review' : '#history') : S.view === 'how' ? '#how-it-works' : '');
+const spot = () => (S.view === 'run' && S.cur ? '#run-' + S.cur : S.view === 'history' ? (S.ho === 'needs' ? '#needs-review' : '#history') : S.view === 'how' ? '#how-it-works' : S.view === 'next' ? '#whats-next' : S.view === 'import' ? '#import' : '');
 const TITLE = document.title;
 function route() {
   const r = S.view === 'run' && run();
-  document.title = r ? `${r.p.name} | Preface` : S.view === 'history' ? (S.ho === 'needs' ? 'Needs review | Preface' : 'History | Preface') : S.view === 'how' ? 'How it works | Preface' : TITLE;
+  document.title = r ? `${r.p.name} | Preface` : S.view === 'history' ? (S.ho === 'needs' ? 'Needs review | Preface' : 'All research | Preface') : S.view === 'how' ? 'How it works | Preface' : S.view === 'next' ? 'What’s next | Preface' : S.view === 'import' ? 'Import a list | Preface' : TITLE;
   if (!routed) return;
   const to = spot();
   if (to === location.hash) return;
@@ -107,6 +107,8 @@ function visit() {
   } else if (h === '#history') ACT.history();
   else if (h === '#needs-review') ACT.needs();
   else if (h === '#how-it-works') ACT.how();
+  else if (h === '#import') ACT.import();
+  else if (h === '#whats-next') ACT.next();
   else ACT.new();
 }
 addEventListener('popstate', () => {
@@ -141,8 +143,8 @@ function start() {
 }
 new ResizeObserver((e) => {
   const w = Math.round(e[0].contentRect.width);
-  if (S && w !== S.w) {
-    S.w = w;
+  if (S && w !== S.aw) {
+    S.aw = w;
     render();
   }
 }).observe($('#app'));

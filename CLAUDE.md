@@ -8,10 +8,12 @@ Researches one prospect on public pages and drafts an email from a finding that 
 - `npm run test:live -- "Name" "Company" "Title" "domain" "Offer"` uses real quota: about 4 search credits and 4 or 5 model calls.
 
 ## Layout
-- `public/` is the only public folder. Plain HTML, CSS and JS, no build. `core.js` state and actions, `targeting.js` rules, decisions, History and How it works, `view.js` drawing and screens, `ask.js` questions about a run, `start.js` motion, events and browser history, `api.js` server calls.
+- `public/` is the only public folder. Plain HTML, CSS and JS, no build. `core.js` state and actions, `targeting.js` rules, decisions, History and How it works, `view.js` drawing and screens, `ask.js` the assistant and the checks under the email, `flow.js` flow diagram and What's next, `list.js` import, waiting list and switcher, `faq.js` written by `node scripts/faq.mjs` from `worker/guide.js`, `start.js` motion, events and browser history, `api.js` server calls.
 - `worker/index.js` routes, limits, sessions. `pipeline.js` stages and evidence checks. `fit.js` account tier rules. `prompts.js` model instructions. `providers.js` Tavily and Groq. D1 schema in `migrations/`.
 
 ## Rules that must hold
+- Runs go one at a time. Two at once would only wait on the model's per-minute limit.
+- Common questions are answered without a model call. Anything not built is marked Planned.
 - A finding needs a link to the person AND to the offer, each with a real passage. Otherwise no draft.
 - The model classifies. Code decides: quotes are matched to page text, and tiers come from fixed rules in `fit.js`.
 - Missing evidence is Unknown or Uncertain, never Tier 3. Assumptions are labelled, provisional and never block.

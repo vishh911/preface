@@ -3,7 +3,8 @@ import { newRun, step, redraft, acceptTitle, pendingFor, answer } from './pipeli
 import { ServiceError } from './providers.js';
 import { cleanTargeting, sameTargeting } from './fit.js';
 import { base2, bio } from './pipeline.js';
-import { squash, host, fold, hasName } from './text.js';
+import { squash, host, fold, hasName, keywords } from './text.js';
+import { GUIDE } from './guide.js';
 
 const DAY = 864e5, LOCK = 50000, ASKS_PER_RUN = 8;
 const LIMIT = { name: 100, company: 100, title: 150, offer: 600 };
@@ -49,6 +50,14 @@ async function claim(env, sid, id) {
 }
 const unlock = (env, x) => env.DB.prepare('UPDATE runs SET lock = NULL WHERE id = ?1 AND lock = ?2').bind(x.id, x.token).run();
 const busy = (x) => !!x.lock && Date.now() - x.lock_at < LOCK;
+
+/* How much new research this visitor can still start today. Shown before a list is imported. */
+async function left(req, env, sid) {
+  const day = new Date().toISOString().slice(0, 10), ip = (await hex(day + (req.headers.get('cf-connecting-ip') || 'local'))).slice(0, 24), v = +env.RUNS_PER_VISITOR;
+  const caps = { [`v:${day}:${sid.slice(0, 24)}`]: [v, 1], [`i:${day}:${ip}`]: [v * 2, 1], [`g:${day}`]: [+env.RUNS_PER_DAY, 1], [`c:${day.slice(0, 7)}`]: [+env.CREDITS_PER_MONTH, 4] }, keys = Object.keys(caps);
+  const l = await env.DB.prepare('SELECT scope, n FROM usage WHERE scope IN (?1, ?2, ?3, ?4)').bind(...keys).all(), used = Object.fromEntries(l.results.map((x) => [x.scope, x.n]));
+  return Math.max(0, Math.min(...keys.map((k) => Math.floor((caps[k][0] - (used[k] || 0)) / caps[k][1]))));
+}
 
 async function create(req, env, sid, body) {
   const { p, err } = clean(body.p);
@@ -190,6 +199,31 @@ async function edit(env, sid, id, body) {
   return s ? json({ run: shown(r, s.ver) }) : oops(409, 'stale', 'This draft changed in another tab. Reload to see it.');
 }
 
+/* The parts of the guide closest to a question */
+const guideFor = (q, n) => {
+  const want = new Set(keywords(q));
+  return Object.fromEntries(GUIDE.map(([id, t, a, re]) => [`guide-${id}`, `About Preface. ${t} ${a}`, (re.test(q) ? 5 : 0) + keywords(`${t} ${a}`).filter((w) => want.has(w)).length]).filter((x) => x[2]).sort((a, b) => b[2] - a[2]).slice(0, n).map(([k, t]) => [k, t]));
+};
+/* A question asked away from any one result: how Preface works, or what this browser has saved */
+async function siteQuestion(env, sid, body) {
+  const q = typeof body.q === 'string' ? squash(body.q.replace(/[\u0000-\u001f\u007f]/g, ' ')) : '';
+  if ((q.match(/\p{L}/gu) || []).length < 3 || q.length > 300) return oops(422, 'input', q.length > 300 ? 'Keep the question under 300 characters.' : 'Type a question first.');
+  if (!env.GROQ_API_KEY) return oops(503, 'setup', 'Only the suggested questions work right now.');
+  const day = new Date().toISOString().slice(0, 10), till = Date.now() + 2 * DAY, mine = `q:${day}:${sid.slice(0, 24)}`;
+  if (!(await take(env, mine, ASKS_PER_RUN, till))) return oops(429, 'quota', 'You’ve reached today’s limit for typed questions here. The suggested questions still work.');
+  if (!(await take(env, `a:${day}`, +env.ASKS_PER_DAY, till))) { await give(env, mine); return oops(429, 'quota', 'Preface has reached its free daily limit for typed questions. The suggested questions still work.'); }
+  const l = await env.DB.prepare("SELECT status, json_extract(data, '$.p.name') AS name, json_extract(data, '$.p.company') AS company, json_extract(data, '$.account.tier') AS tier, json_extract(data, '$.reviewed') AS seen FROM runs WHERE sid = ?1 AND expires > ?2 ORDER BY created DESC LIMIT 12").bind(sid, Date.now()).all();
+  const SAYS = { running: 'research in progress', review: 'has a draft ready for review', confirm: 'needs the title or employer confirmed', who: 'person could not be confirmed', hold: 'on hold, no reason to write was found', failed: 'not finished, technical problem', stopped: 'stopped by the rep' };
+  const more = guideFor(q, 4);
+  l.results.forEach((x, i) => { more[`saved-${i + 1}`] = `Saved research: ${x.name}, ${x.company}. ${x.seen ? 'Draft reviewed' : SAYS[x.status]}. Company fit: ${x.tier ? 'Tier ' + x.tier : 'unknown'}.`; });
+  if (!Object.keys(more).length) return json({ answer: { ok: 0 } });
+  try {
+    return json({ answer: await answer(env, null, {}, q, more) });
+  } catch (e) {
+    if (!(e instanceof ServiceError)) throw e;
+    return oops(503, 'writer', 'The model service is busy, so this question wasn’t answered. The suggested questions still work.');
+  }
+}
 /* One question about one finished run. Reads only that run, never searches, and never touches the larger model's allowance. */
 async function question(env, sid, id, body) {
   const x = await row(env, sid, id), q = typeof body.q === 'string' ? squash(body.q.replace(/[\u0000-\u001f\u007f]/g, ' ')) : '';
@@ -202,7 +236,7 @@ async function question(env, sid, id, body) {
   if (!(await take(env, `q:${id}`, ASKS_PER_RUN, till))) return oops(429, 'quota', 'You’ve asked as many typed questions as one run allows. The suggested questions still work.');
   if (!(await take(env, `a:${day}`, +env.ASKS_PER_DAY, till))) { await give(env, `q:${id}`); return oops(429, 'quota', 'Preface has reached its free daily limit for typed questions. The suggested questions still work.'); }
   try {
-    return json({ answer: await answer(env, r, JSON.parse(x.pool), q) });
+    return json({ answer: await answer(env, r, JSON.parse(x.pool), q, guideFor(q, 2)) });
   } catch (e) {
     if (!(e instanceof ServiceError)) throw e;
     return oops(503, 'writer', 'The model service is busy, so this question wasn’t answered. The suggested questions still work.');
@@ -228,12 +262,13 @@ async function api(req, env, ctx, url) {
   if (what !== 'runs') res = oops(404, 'path', 'Not found.');
   else if (!id && m === 'GET') {
     const l = await env.DB.prepare('SELECT data, ver, lock, lock_at FROM runs WHERE sid = ?1 AND expires > ?2 ORDER BY created DESC LIMIT 40').bind(sid, Date.now()).all();
-    res = json({ ready: !!(env.TAVILY_API_KEY && env.GROQ_API_KEY), runs: l.results.map((x) => shown(JSON.parse(x.data), x.ver, busy(x))) });
+    res = json({ ready: !!(env.TAVILY_API_KEY && env.GROQ_API_KEY), left: await left(req, env, sid), runs: l.results.map((x) => shown(JSON.parse(x.data), x.ver, busy(x))) });
   } else if (!id && m === 'POST') res = await create(req, env, sid, body);
   else if (!id && m === 'DELETE') {
     const r = await env.DB.prepare('DELETE FROM runs WHERE sid = ?1').bind(sid).run();
     res = json({ cleared: r.meta.changes });
-  } else if (!/^[0-9a-f]{20}$/.test(id || '')) res = oops(404, 'gone', 'This run is no longer saved.');
+  } else if (id === 'ask' && !verb && m === 'POST') res = await siteQuestion(env, sid, body);
+  else if (!/^[0-9a-f]{20}$/.test(id || '')) res = oops(404, 'gone', 'This run is no longer saved.');
   else if (!verb && m === 'GET') {
     const x = await row(env, sid, id);
     res = x ? json({ run: shown(JSON.parse(x.data), x.ver, busy(x)) }) : oops(404, 'gone', 'This run is no longer saved.');

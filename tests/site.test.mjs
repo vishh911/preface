@@ -63,3 +63,5 @@ test('the address script fills every place once, and can be changed or cleared',
   run('--clear');
   assert.equal(f('index.html'), plain);
 });
+
+test('the FAQ is the same on the page, in its structured data and in the assistant', async () => { const { execFileSync } = await import('node:child_process'); execFileSync('node', ['scripts/faq.mjs', '--check']); });

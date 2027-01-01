@@ -96,6 +96,14 @@ async function ask(verb, done) {
 }
 async function start_(p, from) {
   if (S.send) return;
+  // Something is already running, so this one waits its turn. New targeting or a new offer on saved pages starts when asked again.
+  if (S.runs.some(live) || S.queue.some((q) => q.st !== 'no')) {
+    if (S.view === 'new') Object.assign(S, { form: start0(), before: null, ex: null, from: null });
+    ACT.history();
+    enqueue([p]);
+    say(`${p.name} added. Research starts when the current one finishes.`);
+    return render();
+  }
   S.send = 1;
   // The same submission keeps its key, so a retry after a lost reply can't start a second run
   S.key ||= crypto.randomUUID();
@@ -113,6 +121,7 @@ async function start_(p, from) {
     return render();
   }
   S.key = null;
+  if (S.left) S.left--;
   if (own) Object.assign(S, { form: start0(), before: null, ex: null, from: null });
   const r = merge(x.run);
   show(r);
@@ -167,6 +176,10 @@ async function boot() {
   else {
     S.load = 'ok';
     S.ready = x.ready !== false;
+    S.left = x.left ?? null;
+    try {
+      S.queue = (JSON.parse(sessionStorage.getItem(QK)) || []).map((q) => (q.st === 'start' ? { ...q, st: 'wait' } : q));
+    } catch {}
     for (const r of [...x.runs].reverse()) merge(r);
     S.runs.sort((a, b) => b.created - a.created);
     if (S.view === 'run' && !run()) S.view = S.runs.length ? 'history' : 'new';
@@ -176,6 +189,7 @@ async function boot() {
       if (run().draft) S.tab = t;
     }
     for (const r of S.runs.filter(live)) drive(r.id);
+    pump();
   }
   render();
 }

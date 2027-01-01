@@ -118,7 +118,7 @@ const goal = (p) => {
 const activity = (r) =>
   r.events.length < 3 ? '' : `<section class="av" aria-label="Activity so far"><h3>So far</h3><ol>${r.events.map((e, i) => ({ e, i })).slice(-8, -1).reverse().map(({ e, i }) => `<li data-k="av${i}"><p><b>${e.q ? 'Searched “' + esc(e.q) + '”' : e.s ? esc(clip(r.sources[e.s].title, 90)) : esc(e.what)}</b></p><p class="dy${e.bad ? ' bad' : ''}">${esc(sentence(e.out))}${e.s ? ' ' + open(r, e.s) : ''}</p></li>`).join('')}</ol></section>`;
 const summary = (r, tabs) =>
-  `<section class="sum"><div><h1 tabindex="-1">${esc(r.p.name)}</h1><p>${r.p.title ? esc(r.p.title) + ', ' : ''}${esc(r.p.company)} ${b('editp', 'Edit prospect', 'txt', 's')}</p></div><div class="so"><span class="lab">What you sell</span><p>${esc(r.p.offer)} ${b('editoffer', 'Edit offer', 'txt', 's')}</p>${r.p.rules?.length || r.p.roles ? `<p class="hint">${goal(r.p)} ${b('editicp', 'Edit targeting', 'txt', 's')}</p>` : ''}</div><div class="sr2">${tabs ? `<div class="seg2" role="group" aria-label="View">${b('tab', 'Draft', 'seg', 'draft', `aria-pressed="${S.tab === 'draft'}"`)}${b('tab', 'Research', 'seg', 'research', `aria-pressed="${S.tab === 'research'}"`)}</div>` : ''}<p class="hint">${when(r)}${live(r) ? ` <span class="ctl">${b('halt', S.work === r.id ? 'Stopping' : 'Stop research', 'txt')}</span>` : ' ' + b('again', S.send ? 'Starting research' : 'Research again', 'txt')}</p></div></section>`;
+  switcher(r) + `<section class="sum"><div><h1 tabindex="-1">${esc(r.p.name)}</h1><p>${r.p.title ? esc(r.p.title) + ', ' : ''}${esc(r.p.company)} ${b('editp', 'Edit prospect', 'txt', 's')}</p></div><div class="so"><span class="lab">What you sell</span><p>${esc(r.p.offer)} ${b('editoffer', 'Edit offer', 'txt', 's')}</p>${r.p.rules?.length || r.p.roles ? `<p class="hint">${goal(r.p)} ${b('editicp', 'Edit targeting', 'txt', 's')}</p>` : ''}</div><div class="sr2">${tabs ? `<div class="seg2" role="group" aria-label="View">${b('tab', 'Draft', 'seg', 'draft', `aria-pressed="${S.tab === 'draft'}"`)}${b('tab', 'Research', 'seg', 'research', `aria-pressed="${S.tab === 'research'}"`)}</div>` : ''}<p class="hint">${when(r)}${live(r) ? ` <span class="ctl">${b('halt', S.work === r.id ? 'Stopping' : 'Stop research', 'txt')}</span>` : ' ' + b('again', S.send ? 'Starting research' : 'Research again', 'txt')}</p></div></section>`;
 function inspector(r) {
   if (S.src)
     return `<div class="insp" data-k="i-src"><div class="ih"><h2>Source</h2>${live(r) ? b('follow', 'Return to current step', 'txt') : ''}</div>${srcDetail(r, S.src)}</div>`;
@@ -128,14 +128,14 @@ function inspector(r) {
     return `<div class="insp" data-k="i-now">${nnl(r)}${activity(r)}<p class="hint tip">Select a step or a source to read its details.</p></div>`;
   if (!r.draft) return `<div class="insp" data-k="i-stop">${stopBox(r)}</div>`;
   const f = fnd(r, r.used);
-  return `<div class="insp" data-k="i-done"><div class="ih"><h2>Why the ${esc(r.sources[f.s].label)} was used</h2></div>${part(r)}<p class="cn">${esc(f.fact)}</p>${reason(r, f)}<p class="why"><b>Why this one</b> ${esc(f.best)}</p>${why3(r, f)}${askBox(r)}<p class="hint tip">${counts(r)}. Select a step or a source to read its details.</p></div>`;
+  return `<div class="insp" data-k="i-done"><div class="ih"><h2>Why the ${esc(r.sources[f.s].label)} was used</h2></div>${part(r)}<p class="cn">${esc(f.fact)}</p>${reason(r, f)}<p class="why"><b>Why this one</b> ${esc(f.best)}</p>${why3(r, f)}<p class="hint tip">${counts(r)}. Select a step or a source to read its details.</p></div>`;
 }
 function draft(r) {
   const f = fnd(r, r.used),
     al = alts(r),
     n = narrow();
-  const left = `<div class="dl">${part(r)}<article class="fi" data-k="fi-${f.id}"><p class="lab">Finding used in the draft</p><h2 id="fact">${esc(f.fact)}</h2>${S.open === f.id && !n ? psg(r, f) : n ? '' : b('open', 'View passage', 'txt', f.id)}${reason(r, f)}</article>${why3(r, f)}${askBox(r)}${al.length ? `<div class="alt">${al.map((x) => `<div data-k="al-${x.id}"><p class="lab">Also fits</p><p class="cn">${esc(x.fact)}</p>${S.open === x.id ? psg(r, x) + reason(r, x) + prop(r, x) : b('open', 'View passage and reasoning', 'txt', x.id)}</div>`).join('')}</div>` : ''}<div class="mini">${iso(r, { tight: 1, crop: 1, flow: S.flow })}</div>${S.src ? `<div class="insp">${srcDetail(r, S.src)}</div>` : ''}</div>`;
-  const right = `<div class="dr"><div class="bar"><h2>Email</h2>${stat(r)}${acts(r)}</div>${empty(r)}${copyfail(r)}${notice(r)}${subj(r)}${n && !S.editing ? reader(r, { under: () => (S.open === r.used ? psg(r, f) : '') }) + b('edit', 'Edit email', 'sec ee') : editor(r) + (n ? b('done', 'Finish editing', 'sec ee') : '')}${flag(r)}${!n && !edited(r) ? '<p class="hint tip">Click the subject or the email to edit it.</p>' : ''}</div>`;
+  const left = `<div class="dl">${part(r)}<article class="fi" data-k="fi-${f.id}"><p class="lab">Finding used in the draft</p><h2 id="fact">${esc(f.fact)}</h2>${S.open === f.id && !n ? psg(r, f) : n ? '' : b('open', 'View passage', 'txt', f.id)}${reason(r, f)}</article>${why3(r, f)}${al.length ? `<div class="alt">${al.map((x) => `<div data-k="al-${x.id}"><p class="lab">Also fits</p><p class="cn">${esc(x.fact)}</p>${S.open === x.id ? psg(r, x) + reason(r, x) + prop(r, x) : b('open', 'View passage and reasoning', 'txt', x.id)}</div>`).join('')}</div>` : ''}<div class="mini">${iso(r, { tight: 1, crop: 1, flow: S.flow })}</div>${S.src ? `<div class="insp">${srcDetail(r, S.src)}</div>` : ''}</div>`;
+  const right = `<div class="dr"><div class="bar"><h2>Email</h2>${stat(r)}${acts(r)}</div>${empty(r)}${copyfail(r)}${notice(r)}${subj(r)}${n && !S.editing ? reader(r, { under: () => (S.open === r.used ? psg(r, f) : '') }) + b('edit', 'Edit email', 'sec ee') : editor(r) + (n ? b('done', 'Finish editing', 'sec ee') : '')}${flag(r)}${!n && !edited(r) ? '<p class="hint tip">Click the subject or the email to edit it.</p>' : ''}${ready_(r)}</div>`;
   return `<div class="split" id="split"><svg class="lead" aria-hidden="true"><path data-own data-k="lp"/><circle r="3.5" data-own data-k="lc"/></svg>${n ? right + left : left + right}</div>`;
 }
 /* Opening drawing. With no example loaded it explains the rule and names nobody. With one loaded it shows that person's sample. */
@@ -187,20 +187,24 @@ function hero() {
 }
 const view = (r, k) => {
   const todo = S.runs.filter(needs).length;
-  const top = `<header class="top">${logo()}<nav id="nav" aria-label="Main" class="${S.menu ? 'open' : ''}">${b('new', 'New research', 'nv', 'n', S.view === 'new' ? 'aria-current="page"' : '')}${S.view === 'run' && r ? `<span class="nv cur" aria-current="page">${esc(nick(r))}</span>` : ''}${b('needs', `Needs review${todo ? ` <span class="ct">${todo}</span>` : ''}`, 'nv', '', S.view === 'history' && S.ho === 'needs' ? 'aria-current="page"' : '')}${b('history', 'History', 'nv', '', S.view === 'history' && S.ho !== 'needs' ? 'aria-current="page"' : '')}${b('how', 'How it works', 'nv', '', S.view === 'how' ? 'aria-current="page"' : '')}</nav><button type="button" class="b txt mn" data-act="menu" data-fk="menu" aria-expanded="${!!S.menu}" aria-controls="nav">${S.menu ? 'Close' : `Menu${todo ? ` <span class="ct" aria-label="${todo} to review">${todo}</span>` : ''}`}</button>${themeBtn()}</header>`;
+  const top = `<header class="top">${logo()}<nav id="nav" aria-label="Main" class="${S.menu ? 'open' : ''}">${b('new', 'New research', 'nv', 'n', S.view === 'new' ? 'aria-current="page"' : '')}${b('needs', `Needs review${todo ? ` <span class="ct">${todo}</span>` : ''}`, 'nv', '', S.view === 'history' && S.ho === 'needs' ? 'aria-current="page"' : '')}${b('history', `All research${S.runs.some(live) || S.queue.some((q) => q.st !== 'no') ? '<i class="on_"></i><span class="sr">, research in progress</span>' : ''}`, 'nv', '', S.view === 'run' || (S.view === 'history' && S.ho !== 'needs') ? `aria-current="${S.view === 'run' ? 'true' : 'page'}"` : '')}${b('how', 'How it works', 'nv', '', S.view === 'how' ? 'aria-current="page"' : '')}${b('next', 'What’s next', 'nv', '', S.view === 'next' || S.view === 'import' ? 'aria-current="page"' : '')}</nav><button type="button" class="b sec askb" id="askb" data-act="talk" data-fk="askb" aria-expanded="${!!S.panel}"><span class="asi" aria-hidden="true"></span>Ask</button><button type="button" class="b txt mn" data-act="menu" data-fk="menu" aria-expanded="${!!S.menu}" aria-controls="nav">${S.menu ? 'Close' : `Menu${todo ? ` <span class="ct" aria-label="${todo} to review">${todo}</span>` : ''}`}</button>${themeBtn()}</header>`;
   let m = '';
   if (k === 'new') {
     m = `<div class="op"><form class="of" data-fid="new" novalidate>${back()}<h1 tabindex="-1">Find one real reason to write to someone</h1><p class="ld">Preface reads public pages, finds something that connects your prospect’s work to what you sell, and drafts an email you can check.</p>${exs()}${formBar()}${memLine()}<div class="fg">${fld('name', 'Prospect name')}${fld('company', 'Company')}${fld('title', 'Job title', 1)}${fld('domain', 'Company domain', 1, 'company.com')}${offerF()}</div>${refine()}${unk()}${S.ready ? '' : '<p class="warn" data-k="off">Live research isn’t available right now. You can still open saved research and see how it works.</p>'}${go()}</form><section class="ov" aria-label="How a finding is chosen">${hero()}</section></div>`;
   } else if (k === 'history') {
-    m = S.runs.length ? histView() : histEmpty();
+    m = S.runs.length || S.queue.length ? histView() : histEmpty();
   } else if (k === 'how') {
     m = how();
+  } else if (k === 'import') {
+    m = importView();
+  } else if (k === 'next') {
+    m = nextView();
   } else if (k === 'review' && S.tab === 'draft') m = summary(r, 1) + draft(r);
   else
     m =
       summary(r, k === 'review') +
       `<div class="rs">${stageList(r)}<div class="rv">${iso(r, { tight: S.w < 1366, flow: live(r) ? 99 : S.flow })}</div>${inspector(r)}</div>`;
-  return top + `<main class="scr">${m}</main>`;
+  return top + `<div class="bd${docked() ? ' dock' : ''}"><main class="scr">${m}</main>${helper()}</div>`;
 };
 /* leader line from the open passage to the sentence it supports */
 const leader = (app) => {
