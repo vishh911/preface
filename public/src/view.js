@@ -34,7 +34,7 @@ function iso(r, opt = {}) {
       o = fitsO(r, s);
     return !seat ? 'mid' : s === cs ? 'seat' : p ? 'left' : o ? 'right' : 'far';
   };
-  const cnt = { left: 0, right: 0, far: 0 };
+  const cnt = { left: 0, right: 0 };
   const vy = opt.crop ? -222 : -322,
     vh = (tight ? 455 : 490) - (opt.crop ? 100 : 0),
     ph = seat ? 176 : 292;
@@ -48,8 +48,9 @@ function iso(r, opt = {}) {
     if (l === 'mid') z = 70 + i * 60;
     else if (l === 'seat') z = 24;
     else {
-      z = 30 + cnt[l] * 44;
-      cnt[l]++;
+      const side = l === 'left' ? l : 'right';
+      z = 30 + cnt[side] * 44;
+      cnt[side]++;
       x = l === 'left' ? -off : off;
     }
     pos[s] = { l, st, x, y: -z - (st === 'none' ? (opt.hero ? 120 : 70) : 0), z };
@@ -91,21 +92,18 @@ function iso(r, opt = {}) {
     `<button type="button" class="cl-b${hp < 9 || fp < 99 ? ' off' : ''}${S.src === s ? ' on' : ''}" data-k="lb-${s}" data-act="src" data-v="${s}" data-fk="src:${s}" aria-pressed="${S.src === s}" title="${esc(r.sources[s].title || r.sources[s].label)}">${esc(tight ? r.sources[s].tiny || clip(r.sources[s].label, seat ? 18 : innerWidth < 340 ? 12 : 15) : clip(r.sources[s].label, r.id === 'example' ? 40 : 18))}${sub ? `<small>${sub}</small>` : ''}</button>`;
   const sub = (s) =>
     ({ found: rep(r, s) ? 'Found twice, counted once' : 'Found', reading: 'Reading now', read: 'Read', bad: 'Didn’t load' })[pos[s].st];
-  const grp = (l, cap) => {
+  /* One column per side. Both kinds of right-hand sheet can appear in one run, so they share a column and keep their own heading. */
+  const set = (l, cap) => {
     const g = list.filter((s) => pos[s].l === l);
-    return g.length
-      ? `<div class="pile ${l}" data-k="pile-${l}" style="${at(l === 'left' ? -off : off, 104)}"><span>${cap}</span>${gen ? '' : g.map((s) => lab(s, pos[s].st === 'bad' ? 'Didn’t load' : r.sources[s].date)).join('')}</div>`
-      : '';
+    return g.length ? `<span>${cap}</span>${gen ? '' : g.map((s) => lab(s, pos[s].st === 'bad' ? 'Didn’t load' : r.sources[s].date)).join('')}` : '';
   };
-  const lg = (cap, l, c) => {
-    const g = list.filter((s) => pos[s].l === l);
-    return `<div class="${c}">${g.length ? `<span>${cap}</span>${gen ? '' : g.map((s) => lab(s, pos[s].st === 'bad' ? 'Didn’t load' : r.sources[s].date)).join('')}` : ''}</div>`;
-  };
-  const legend = `<div class="lg3${seat ? '' : ' wait'}" data-k="lg3">${lg(`Fits ${esc(nm)} only`, 'left', '')}${lg('Fits both', 'seat', 'hit' + (lit ? '' : ' wait'))}${list.some((s) => pos[s].l === 'far') ? lg('Fits neither', 'far', '') : lg('Fits your offer only', 'right', '')}</div>`;
+  const grp = (l, h) => (h ? `<div class="pile ${l}" data-k="pile-${l}" style="${at(l === 'left' ? -off : off, 104)}">${h}</div>` : '');
+  const lg = (h, c) => `<div class="${c}">${h}</div>`;
+  const legend = `<div class="lg3${seat ? '' : ' wait'}" data-k="lg3">${lg(set('left', `Fits ${esc(nm)} only`), '')}${lg(set('seat', 'Fits both'), 'hit' + (lit ? '' : ' wait'))}${lg(set('right', 'Fits your offer only') + set('far', 'Fits neither'), '')}</div>`;
   const live_ = list.filter((s) => pos[s].st !== 'none');
   return `<div class="iso${opt.hero ? ' hero' : ''}${opt.hero && S.dim ? ' dim' : ''}${hp === 0 ? ' cut' : ''}${lit ? ' lit' : ''}${tight ? ' tight' : ''}" data-k="iso"><svg viewBox="${-W} ${vy} ${2 * W} ${vh}" role="img" aria-label="${gen ? 'Pages about a prospect are checked against the person and what you sell. Only a page that fits both is used in the draft.' : ch ? `${esc(r.sources[cs].label)} connects to ${esc(r.p.name)} and to what you sell, so it is used in the draft` : 'Sources being checked against the person and what you sell'}"><defs><radialGradient id="gf"><stop offset=".35" stop-color="#fff"/><stop offset=".95" stop-color="#fff" stop-opacity="0"/></radialGradient><mask id="gm" maskUnits="userSpaceOnUse" x="-650" y="-420" width="1300" height="840"><ellipse cx="0" cy="-20" rx="${tight ? 400 : 470}" ry="250" fill="url(#gf)"/></mask></defs><path class="gr" mask="url(#gm)" d="${grid}"/>${none ? '' : `<g class="shd" style="transform:translate(-12px,10px)">${shade(-H, -H, H, 152)}</g>`}${base}<g>${shd}</g><g>${list.map(sheet).join('')}</g>${trace}${pin(-PIN, PIN, 'pp' + (stops && pO ? ' wn' : ''), r.step > 0)}${pin(PIN, -PIN, 'pq', r.step > 0)}${opt.hero ? pulse(-PIN, PIN, 'k1' + (stops ? ' wn' : ''), fp >= 1 && fp < 99) + pulse(PIN, -PIN, 'k2', fp >= 2 && fp < 99 && !stops) : ''}</svg>
   <div class="pl pl1" style="${at(iX(-PIN, PIN), -ph - (seat ? 12 : 19))}"><b data-k="who-${gen ? '' : esc(r.p.name)}" title="${esc(who)}">${esc(who)}</b></div><div class="pl pl2" style="${at(iX(PIN, -PIN), -ph - (seat ? 12 : 19))}"><b>What you sell</b></div>
-  ${seat && tight ? '' : seat ? `${cs && lit ? `<div class="seatl" data-k="seatl" style="${at(tight ? 30 : 34, 92)}">${gen ? '<b class="fb">Fits both</b>' : lab(cs, 'Fits both')}</div>` : ''}${grp('left', `Fits ${esc(nm)} only`)}${grp('right', 'Fits your offer only')}${grp('far', 'Fits neither')}` : gen ? '' : live_.map((s) => `<div class="sl" data-k="sl-${s}" style="${at(150, pos[s].y)}">${lab(s, opt.hero ? '' : sub(s))}</div>`).join('')}</div>${(seat || opt.hero) && tight ? legend : ''}`;
+  ${seat && tight ? '' : seat ? `${cs && lit ? `<div class="seatl" data-k="seatl" style="${at(tight ? 30 : 34, 92)}">${gen ? '<b class="fb">Fits both</b>' : lab(cs, 'Fits both')}</div>` : ''}${grp('left', set('left', `Fits ${esc(nm)} only`))}${grp('right', set('right', 'Fits your offer only') + set('far', 'Fits neither'))}` : gen ? '' : live_.map((s) => `<div class="sl" data-k="sl-${s}" style="${at(150, pos[s].y)}">${lab(s, opt.hero ? '' : sub(s))}</div>`).join('')}</div>${(seat || opt.hero) && tight ? legend : ''}`;
 }
 const stageList = (r) =>
   `<ol class="sts">${STAGES.map((n, g) => {

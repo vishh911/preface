@@ -408,6 +408,11 @@
   line-height: 1.25;
   position: relative;
 }
+/* second heading in a shared column */
+.pile > .cl-b + span,
+.lg3 .cl-b + span {
+  margin-top: 8px;
+}
 .pile .cl-b {
   text-align: center;
 }

@@ -35,7 +35,7 @@ export function tier(list, prov) {
   if (clash.length) return out(3, clash[0].k === 'exclude' ? `An exclusion applies: ${clash[0].t}` : `A must-have isn’t met: ${clash[0].t}`);
   if (soft.length && !yes.length) return out(3, `The pages contradict ${many(soft.length, prov ? 'assumption' : 'preference')} and support none`);
   if (!live.length) return out(0, 'There are no targeting criteria to compare this company with');
-  if (!yes.length) return out(0, 'The pages don’t say enough to judge this company against your criteria');
+  if (!yes.length) return out(0, `The pages don’t say enough to judge this company against ${prov ? 'assumptions from your offer' : 'your criteria'}`);
   const wanted = live.filter((c) => c.k !== 'exclude'), missing = must.filter((c) => c.state !== 'supported');
   const strong = !soft.length && !missing.length && (must.length ? true : yes.length >= 2 && yes.length === wanted.length);
   if (strong) return out(1, must.length ? `${many(must.length, 'must-have is', 'must-haves are')} supported and nothing conflicts${open.length ? `. ${open.length} ${open.length === 1 ? 'rule is' : 'rules are'} not confirmed` : ''}` : `${yes.length === 2 ? 'Both' : `All ${yes.length}`} ${prov ? 'assumptions' : 'preferences'} are supported`);

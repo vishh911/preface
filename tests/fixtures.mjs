@@ -17,6 +17,12 @@ Object.assign(l.p, long, { company: 'Consolidated International Holdings and Par
 l.greet = 'Bartholomew';
 for (const s of Object.values(l.sources)) { s.title += ', spearheading product growth across every region amid a wider global expansion and partnership programme'; s.label = 'Shopping assistant launch'; s.pub = 'newsroom.international-holdings-and-partners.example'; }
 l.draft.subject = 'How Juno decides whether a customer wants an answer or wants an order cancelled straight away';
+// A hold where every kind of sheet appears at once: person only, offer only, neither and one that didn't load
+const m = { ...structuredClone(list.find((r) => r.tag === 'hold')), tag: 'mixed', id: 'x3' }, near = m.findings.find((f) => f.st === 'aside' && f.p[0]), like = m.sources[near.s];
+m.sources.s8 = { ...structuredClone(like), id: 's8', label: 'Assistant launch', named: 0, url: 'https://example.com/8' };
+m.sources.s9 = { ...structuredClone(like), id: 's9', label: 'Prospect interview page', named: 0, state: 'bad', url: 'https://example.com/9' };
+m.findings.push({ ...structuredClone(near), id: 'f8', s: 's8', p: [0, 'The page doesn’t mention Dana'], o: [1, 'About what the assistant does when asked'] });
+list.push(m);
 list.push({ ...structuredClone(list[0]), tag: 'stopped', id: 'x1', status: 'stopped', stop: { kind: 'stopped' }, draft: null, used: null });
 writeFileSync('private/fixtures.json', JSON.stringify(list));
 console.log('fixtures', list.map((r) => `${r.tag}:${r.status}`).join(' '));
