@@ -315,7 +315,7 @@ const subj = (r) =>
   `<label class="subj"><span>Subject</span><textarea id="subject" data-fk="subject" rows="1" maxlength="300" autocomplete="off" ${S.work === r.id ? 'readonly' : ''}>${esc(r.draft.subject)}</textarea></label>`;
 const empty = (r) => (S.msg ? `<p class="err" data-k="msg" role="alert">${esc(S.msg)}</p>` : '');
 const acts = (r) =>
-  `<div class="acts">${r.reviewed ? `<span class="ok">Reviewed</span>${b('unrev', 'Undo review', 'txt')}` : b('rev', 'Mark as reviewed', 'sec')}${b('copy', S.copy === 'ok' ? 'Email copied' : 'Copy email', 'pri' + (S.copy === 'ok' ? ' did' : ''))}</div>`;
+  `<div class="acts">${r.reviewed ? `<span class="ok">Reviewed</span>${b('unrev', 'Undo review', 'txt')}` : b('rev', 'Mark as reviewed', 'sec')}${b('gmail', 'Open in Gmail<span class="sr">, in a new tab</span>', 'sec')}${b('copy', S.copy === 'ok' ? 'Email copied' : 'Copy email', 'pri' + (S.copy === 'ok' ? ' did' : ''))}</div>`;
 const copyfail = (r) =>
   S.copy !== 'fail'
     ? ''
@@ -368,7 +368,7 @@ function detail(r, g) {
     st = stageState(r, g);
   if (g === 8)
     return r.draft
-      ? `<p class="dh">Read the draft, check its source, then copy it. Nothing is sent from Preface.</p>`
+      ? `<p class="dh">Read the draft, check its source, then copy it or open it in Gmail. Nothing is sent from Preface.</p>`
       : `<p class="dh">${live(r) ? 'Not started yet.' : `No draft to review. ${esc(gist(r))}.`}</p>`;
   if (!list.length) return `<p class="dh">${st === 'off' ? `Not reached. Research stopped at “${STAGES[stageNow(r)]}”.` : st === 'stop' ? esc(gist(r)) + '.' : 'Not started yet.'}</p>`;
   const spare = g === 3 ? Object.values(r.sources).filter((s) => s.state === 'skip') : [];
@@ -889,6 +889,18 @@ const ACT = {
     S.open = r.used;
     later(r);
     say('Original sentence added with its source. Nothing else changed.');
+  },
+  // Opens Gmail's own compose window with the current text. The address stays empty and nothing is sent.
+  gmail: () => {
+    const r = run();
+    if (blocked(r)) return;
+    const u = `https://mail.google.com/mail/?view=cm&fs=1&su=${encodeURIComponent(r.draft.subject.trim())}&body=${encodeURIComponent(r.draft.body.trim().replace(/\r?\n/g, '\r\n'))}`;
+    if (u.length > 7500) {
+      S.note = 'This email is too long to open in Gmail. Use Copy email instead.';
+      return;
+    }
+    window.open(u, '_blank', 'noopener,noreferrer');
+    say('Gmail opened in a new tab. Add the address and check the email before you send it.');
   },
   copy: async () => {
     const r = run();

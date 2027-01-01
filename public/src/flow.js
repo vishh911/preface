@@ -43,13 +43,13 @@ const PULL = [
   ['Change alerts', 'A new role or launch suggests a fresh check.'],
 ];
 const PUSH = [
-  ['Gmail or Outlook', 'Save a reviewed email as a draft. You still press send.'],
+  ['Gmail or Outlook', 'Save drafts to your mailbox. Today one button opens a draft in Gmail.'],
   ['CRM notes', 'Keep the finding, its source and the tier on the record.'],
   ['Slack or Teams', 'Ask a colleague to review before it goes out.'],
   ['Sales sequences', 'Only reviewed drafts can join one.'],
 ];
 const ROAD = [
-  ['First', 'Save time on a list', ['Larger lists, researched in the background', 'CRM lookup, to avoid contacting someone twice', 'Save a reviewed email as a Gmail or Outlook draft']],
+  ['First', 'Save time on a list', ['Larger lists, researched in the background', 'CRM lookup, to avoid contacting someone twice', 'Suggest the likely LinkedIn profile, for you to confirm', 'Save reviewed emails straight to your Gmail or Outlook drafts']],
   ['Then', 'Work as a team', ['Accounts, and history that lasts longer than a day', 'Shared targeting for each product', 'A second person can approve a draft']],
   ['Later', 'Learn what works', ['Measure replies against the finding used', 'Suggest targeting changes, for you to approve', 'Alerts when a prospect’s role or work changes']],
 ];

@@ -3222,3 +3222,12 @@
     font-size: 26px;
   }
 }
+/* Three draft buttons on a phone: the main one takes its own row */
+@container app (max-width: 859px) {
+  .pA .bar .acts {
+    flex-wrap: wrap;
+  }
+  .pA .acts .b.pri {
+    flex: 1 0 100%;
+  }
+}

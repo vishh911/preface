@@ -67,7 +67,7 @@ function ready_(r) {
     r.persona?.fit === 'unclear' ? [0, 'Their role isn’t confirmed', 'Check that this is part of their job.'] : [1, 'A page confirms the person', r.persona?.known || ''],
     un ? [0, `${un} company ${un === 1 ? 'criterion is' : 'criteria are'} still unknown`, 'Missing information never counts against them.'] : [1, 'Every company criterion was settled', r.account?.prov ? 'These were assumptions from your offer.' : ''],
   ];
-  return `<section class="bf" data-k="bf"><h3>Before you use it</h3><ul>${l.map(([ok, t, d]) => `<li class="${ok ? 'y' : 'n'}"><b><span class="sr">${ok ? 'Done. ' : 'To check. '}</span>${esc(t)}</b>${d ? `<span>${esc(sentence(d))}</span>` : ''}</li>`).join('')}</ul><div class="row">${b('talk', 'Ask about this research', 'sec', 'r')}${b('tshort', 'Make the email shorter', 'sec')}<span class="hint">${count_(body)} words</span></div></section>`;
+  return `<section class="bf" data-k="bf"><h3>Before you use it</h3><ul>${l.map(([ok, t, d]) => `<li class="${ok ? 'y' : 'n'}"><b><span class="sr">${ok ? 'Done. ' : 'To check. '}</span>${esc(t)}</b>${d ? `<span>${esc(sentence(d))}</span>` : ''}</li>`).join('')}</ul><div class="row">${b('talk', 'Ask about this research', 'sec', 'r')}${b('tshort', 'Make the email shorter', 'sec')}<a class="lnk" data-fk="li" href="https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(`${r.p.name} ${r.p.company}`)}" target="_blank" rel="noopener noreferrer">Find on LinkedIn<span class="sr"> for ${esc(r.p.name)}, in a new tab</span></a><span class="hint">${count_(body)} words</span></div></section>`;
 }
 /* Newest first, six at most. Asking the same thing again moves it up instead of repeating it. */
 let told = 0;

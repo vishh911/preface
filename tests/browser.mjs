@@ -293,6 +293,10 @@ const PARTS = {
       await p.click('#app .q');
       ok(await p.has('.cl.fl'), at('passage points to its sentence'));
       if (engine === 'chromium') {
+        await p.evaluate(() => { window.__o = []; window.open = (...a) => { window.__o.push(a); return null; }; });
+        await p.hit('gmail:');
+        const gm = await p.evaluate(() => { const u = new URL(window.__o[0][0]), d = run().draft; return { host: u.hostname, to: u.searchParams.get('to'), su: u.searchParams.get('su') === d.subject.trim(), body: u.searchParams.get('body').replace(/\r\n/g, '\n') === d.body.trim(), safe: /noopener/.test(window.__o[0][2]) }; });
+        ok(gm.host === 'mail.google.com' && gm.to === null && gm.su && gm.body && gm.safe, 'Gmail opens with the current subject and body, and no address');
         await p.hit('copy:');
         await p.waitForTimeout(60);
         ok((await p.evaluate(() => navigator.clipboard.readText())).replace(/\r/g, '') === (await p.evaluate(() => run().draft.subject)) + '\n\n' + orig, at('copies only subject and body'));
