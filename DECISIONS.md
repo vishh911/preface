@@ -14,10 +14,12 @@
 | Runs deleted after 24 hours, no accounts | Little personal data kept | No long-term history |
 | Seller details saved only on request, on the device | Convenience without storing prospects | Not shared between devices |
 | No build step or component library | Small and easy to read | Hand-written rendering |
-| Spreadsheet import and LinkedIn message left out | Optional in the brief. Reliability came first | One prospect at a time |
+| Spreadsheet import kept as a working preview | Each prospect still gets their own checks | One prospect at a time, while the tab is open |
+| Gmail opens through a plain compose link | No mailbox access is needed, and a person still adds the address and sends | It can't save to your drafts |
 | A specific event beats a general remark as the opening | A vague opening won in one live run | The model's own preference is sometimes overruled |
 | Common questions are answered by code, not a model | Free, instant and can't invent anything | Only unusual wording reaches the model |
-| Model prompts left alone during final testing | A prompt change can't be checked without live calls | Some closing lines sound alike |
+| Half the passages shown to the model are chosen only for the offer | Biographies repeat the name and title, and crowded out the passage that mattered in one live run | Fewer biography passages |
+| A quote shortened with dots is accepted only if its pieces are on the page, and the page's own sentence is shown | The exact match dropped true findings | A little more matching work |
 
 ## Replaced prototype behaviour
-The prototype played a recorded example. Tests for that playback were replaced by tests of real runs through a stand-in server. Replay became a looping illustration with a pause button, and its tests changed with it.
+The prototype played a recorded example. Tests for that playback were replaced by tests of real runs through a stand-in server. Replay became a looping illustration on the home page with a small pause icon. Illustrations elsewhere play once and stop. The tests changed with them.

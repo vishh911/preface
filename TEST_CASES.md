@@ -3,14 +3,14 @@
 ## Automated
 | Suite | Result |
 |---|---|
-| Unit | 15 of 15 |
-| API: runs 20, failures 10, drafts 2, privacy 8 | 40 of 40 |
-| Public pages and address script | 7 of 7 |
+| Unit | 18 of 18 |
+| API: runs 22, failures 10, drafts 2, privacy 8 | 42 of 42 |
+| Public pages and address script | 8 of 8 |
 | Missing keys, broken database | 6 of 6 |
-| Chromium, Firefox, WebKit behaviour | 286, 284 and 284, no failures |
-| Layout at 27 sizes, 320x568 to 2560x1440 | 1,246 checks, no failures |
-| Contrast, both themes | 184 checks, no failures |
-| axe accessibility rules | 72 of 72 screens, no violations |
+| Chromium, Firefox, WebKit behaviour | 364, 360 and 360. A few Firefox groups timed out when everything ran at once, and passed when run alone |
+| Layout at 27 sizes, 320x568 to 2560x1440 | 1,435 checks, no failures |
+| Contrast, both themes | 212 checks, no failures |
+| axe accessibility rules | 80 of 80 screens, no violations |
 | 200% zoom and rotation | 39 of 39 |
 
 These use a stand-in for Tavily and Groq so failures can be forced. They cover timeouts, rate limits, unusable answers, partial pages, injected instructions, double submit, late replies, refresh, isolation between visitors, failed copy, reopening with no calls and rewriting with no search.
@@ -29,7 +29,16 @@ All before the final testing phase, which made no live calls.
 | Ivan Zhao, Notion | Draft | Draft, 19 s (before the revision) |
 | Fergal Reid, Intercom | Hold | Held, the page doesn't mention them (before the revision) |
 
+## Live, published site, evening of 1 January
+| Prospect and offer | Result |
+|---|---|
+| Khilan Haria, earlier title, imported from a list | Paused on the title, 13 s |
+| Marie Myers, Hewlett Packard Enterprise, AI for finance teams | Held twice, wrongly. Causes fixed, then a draft from a February 2026 article |
+
 ## Faults found by live runs and fixed
+- The passage about the offer was read but not shown to the model, because biography passages ranked higher.
+- Quotes the model shortened with dots were dropped as not on the page.
+- Searches that used a company's short name were replaced with a poor one.
 - Assumed criteria described the company, so Tier 1 was nearly automatic.
 - On a hold with both offer-only and unrelated pages, the two groups overlapped. A fixture now covers it.
 - A rate limit on a second attempt failed the run. It now keeps the first draft.
