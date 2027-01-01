@@ -1,0 +1,12 @@
+# The public pages may be crawled, including for AI search. Research is private and is never served here without its owner's cookie.
+User-agent: Googlebot
+Allow: /
+Disallow: /api/
+
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /api/
+
+User-agent: *
+Allow: /
+Disallow: /api/

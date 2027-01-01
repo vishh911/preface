@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+const post = async (port) => { const o = `http://127.0.0.1:${port}`, r = await fetch(o + '/api/runs', { method: 'POST', headers: { origin: o, 'content-type': 'application/json' }, body: JSON.stringify({ key: crypto.randomUUID(), p: { name: 'Dana Reyes', company: 'Acme', offer: 'We test AI assistants before release.' } }) }); return [r.status, await r.json()]; };
+const [a, x] = await post(8792);
+assert.deepEqual([a, x.error.code], [503, 'setup']); assert.match(x.error.message, /details are still here/);
+const l = await (await fetch('http://127.0.0.1:8792/api/runs')).json();
+assert.equal(l.ready, false);
+const [b, y] = await post(8793);
+assert.deepEqual([b, y.error.code], [500, 'error']); assert.ok(!/SQL|table|D1/i.test(JSON.stringify(y)), 'no internals shown');
+assert.equal((await fetch('http://127.0.0.1:8793/')).status, 200, 'the page still opens');
+console.log('missing keys and broken database: 6 checks passed');

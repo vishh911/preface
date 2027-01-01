@@ -2,23 +2,57 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>Preface</title>
+    <title>Preface: research a prospect and draft one sourced email</title>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="Preface researches a prospect on public pages and drafts an email you can check." />
-    <link rel="icon" href="assets/logo/favicon.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="styles/tokens.css" />
-    <link rel="stylesheet" href="styles/base.css" />
-    <link rel="stylesheet" href="styles/app.css" />
+    <meta name="description" content="Preface reads public pages about a prospect, finds something that connects their work to what you sell, and drafts an email you can check against its source." />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Preface" />
+    <meta property="og:title" content="Preface: research a prospect and draft one sourced email" />
+    <meta property="og:description" content="Preface reads public pages about a prospect, finds something that connects their work to what you sell, and drafts an email you can check against its source." />
+    <!-- address -->
+    <!-- /address -->
+    <meta name="theme-color" content="#f4f5f7" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#101114" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" href="/assets/logo/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/assets/logo/touch.png" />
+    <link rel="preload" href="/assets/fonts/familjen-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/styles/tokens.css" />
+    <link rel="stylesheet" href="/styles/base.css" />
+    <link rel="stylesheet" href="/styles/app.css" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "Preface",
+        "applicationCategory": "BusinessApplication",
+        "operatingSystem": "Any, in a web browser",
+        "description": "Preface reads public pages about a prospect, finds something that connects their work to what you sell, and drafts an email you can check against its source.",
+        "isAccessibleForFree": true,
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+      }
+    </script>
   </head>
   <body>
     <div id="live" class="sr" role="status" aria-live="polite"></div>
-    <div id="app" class="p"></div>
-    <noscript>Preface needs JavaScript to run.</noscript>
-    <script src="src/data.js"></script>
-    <script src="src/core.js"></script>
-    <script src="src/targeting.js"></script>
-    <script src="src/view.js"></script>
-    <script src="src/api.js"></script>
-    <script src="src/start.js"></script>
+    <!-- The first screen in plain HTML. The app replaces it with the same words plus the form. -->
+    <div id="app" class="p pA light v-new">
+      <script src="/src/page.js"></script>
+      <main class="scr">
+        <div class="first">
+          <h1>Find one real reason to write to someone</h1>
+          <p class="ld">Preface reads public pages, finds something that connects your prospect’s work to what you sell, and drafts an email you can check.</p>
+          <p>If nothing connects, it holds the draft and says why. It never sends anything.</p>
+          <p><a class="lnk" href="/how-it-works">How Preface works, its limits and privacy</a></p>
+          <noscript><p>Research needs JavaScript. Turn it on and reload this page.</p></noscript>
+        </div>
+      </main>
+    </div>
+    <script src="/src/data.js"></script>
+    <script src="/src/core.js"></script>
+    <script src="/src/targeting.js"></script>
+    <script src="/src/view.js"></script>
+    <script src="/src/ask.js"></script>
+    <script src="/src/api.js"></script>
+    <script src="/src/start.js"></script>
   </body>
 </html>

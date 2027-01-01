@@ -6,16 +6,18 @@
   "workers_dev": true,
   "preview_urls": false,
   // Only this folder is public. /api goes to the Worker and never falls back to the page.
-  "assets": { "directory": "./public", "run_worker_first": ["/api/*"] },
+  "assets": { "directory": "./public", "run_worker_first": ["/api/*"], "not_found_handling": "404-page" },
   "d1_databases": [{ "binding": "DB", "database_name": "preface-runs", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }],
   "triggers": { "crons": ["17 * * * *"] },
   "observability": { "enabled": true },
   "vars": {
     "MODEL_MAIN": "openai/gpt-oss-120b",
     "MODEL_LIGHT": "openai/gpt-oss-20b",
-    "RUNS_PER_DAY": "24",
-    "RUNS_PER_VISITOR": "12",
-    "REWRITES_PER_DAY": "20",
-    "CREDITS_PER_MONTH": "900"
+    // The free model allows about 100 requests a day. A run uses 3 or 4 and a rewrite 1 or 2, so these stay inside it.
+    "RUNS_PER_DAY": "20",
+    "RUNS_PER_VISITOR": "8",
+    "REWRITES_PER_DAY": "10",
+    "ASKS_PER_DAY": "40",
+    "CREDITS_PER_MONTH": "850"
   }
 }

@@ -1762,3 +1762,190 @@
     }
   }
 }
+
+/* ---------- Ask about this research ---------- */
+.pA .tkb {
+  display: grid;
+  gap: 16px;
+  padding: 2px 0 20px;
+}
+.pA .tkc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pA .chip {
+  border: 1px solid var(--bd);
+  border-radius: var(--r);
+  background: var(--sf);
+  font-weight: 500;
+  font-size: 15px;
+  min-height: 38px;
+  padding: 6px 11px;
+  text-align: left;
+  white-space: normal;
+}
+.pA .chip:hover {
+  background: var(--hov);
+}
+.pA .tkf {
+  display: grid;
+  gap: 5px;
+}
+.pA .tkf label {
+  font-size: 14px;
+  font-weight: 550;
+}
+.pA .tkf > div {
+  display: flex;
+  gap: 8px;
+}
+.pA .tkf input {
+  flex: 1;
+  min-width: 0;
+  font: 400 16px/1.3 var(--ui);
+  color: var(--ink);
+  background: var(--fi);
+  border: 1px solid var(--bd);
+  border-radius: var(--r);
+  min-height: 42px;
+  padding: 6px 11px;
+}
+.pA .tkl {
+  display: grid;
+}
+.pA .tkl article {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  padding: 14px 0;
+  border-top: 1px solid var(--li);
+  animation: in 0.25s both;
+}
+.pA .tkl h4 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.pA .tkl p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.pA .tkl ul {
+  margin: 0;
+  padding-left: 19px;
+}
+.pA .tkl blockquote {
+  font: 400 15px/1.45 var(--ui);
+  margin: 0;
+  padding-left: 12px;
+  border-left: 2px solid var(--bd);
+}
+.pA .tp {
+  width: 100%;
+  background: var(--sf);
+  border: 1px solid var(--li);
+  border-radius: var(--r);
+  padding: 13px 15px;
+  overflow-wrap: anywhere;
+}
+@container app (max-width: 859px) {
+  .pA .chip,
+  .pA .tkf input {
+    min-height: 44px;
+  }
+}
+/* Sheets sit closer together here than two lines of text need. The page list below still shows each state. */
+@container app (min-width: 520px) and (max-width: 640px) {
+  .iso .sl small {
+    display: none;
+  }
+}
+
+/* ---------- Plain pages: first screen before the app starts, How Preface works, 404 ---------- */
+.first {
+  padding: 60px 28px;
+  display: grid;
+  gap: 16px;
+  align-content: start;
+}
+.pA .first h1 {
+  font-size: clamp(36px, 4cqw, 58px);
+  letter-spacing: -0.04em;
+  line-height: 1.02;
+  max-width: 12em;
+}
+.doc {
+  display: block;
+  overflow: auto;
+}
+.doc .p {
+  min-height: 100%;
+  overflow: visible;
+  transition: none;
+}
+.doc .top {
+  justify-content: space-between;
+}
+.doc .lg {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  color: var(--ink);
+  text-decoration: none;
+  font-size: 18px;
+}
+.doc .tx {
+  width: 100%;
+  max-width: 760px;
+  padding: 44px 28px 70px;
+  font-size: 17px;
+  line-height: 1.6;
+}
+.doc .tx h1 {
+  font-size: clamp(34px, 6cqw, 48px);
+  letter-spacing: -0.04em;
+  line-height: 1.06;
+  margin: 0 0 14px;
+}
+.doc .tx h2 {
+  font-size: 25px;
+  letter-spacing: -0.02em;
+  margin: 40px 0 10px;
+}
+.doc .tx h3 {
+  font-size: 17px;
+  margin: 20px 0 4px;
+}
+.doc .tx :is(p, ul, ol) {
+  margin: 0 0 12px;
+  max-width: 66ch;
+}
+.doc .tx li {
+  margin-bottom: 9px;
+}
+.doc a.b {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+.doc a.b:not(.pri) {
+  color: var(--ink);
+}
+.doc a.pri {
+  color: var(--on);
+}
+.doc a.brand {
+  text-decoration: none;
+}
+.doc .tx :is(ul, ol) {
+  padding-left: 1.3em;
+}
+.doc .tx ul {
+  list-style: disc;
+}
+.doc .tx ol {
+  list-style: decimal;
+}

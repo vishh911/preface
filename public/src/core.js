@@ -105,6 +105,7 @@ const fresh = (keep = {}) => ({
   ho: '',
   ht: '',
   how: 'conflict',
+  talk: {}, // questions asked, kept per run
   menu: 0,
   paused: 0,
   dim: 0,
@@ -340,7 +341,7 @@ const fld = (id, label, opt, ph = '') =>
 const offerF = (label = 'What you sell') =>
   `<div class="f f-offer"><label for="f-offer">${label}</label><textarea id="f-offer" data-form="offer" data-fk="f-offer" rows="2" placeholder="Say what your product does and who it helps" maxlength="600" aria-describedby="h-offer${S.err.offer ? ' e-offer' : ''}" ${S.err.offer ? 'aria-invalid="true"' : ''}>${esc(S.form.offer)}</textarea>${S.err.offer ? `<p class="err" id="e-offer">${S.err.offer}</p>` : ''}<p class="hint" id="h-offer">Preface looks for a finding that connects the prospect’s work to this.</p></div>`;
 const go = () =>
-  `<div class="go"><button type="submit" class="b pri big" data-fk="go" ${S.send ? 'aria-disabled="true"' : ''}>${S.send ? 'Starting research' : 'Research prospect'}</button><p class="hint">Reads public pages. If a finding fits, it also writes a draft. No email is sent.</p></div>`;
+  `<div class="go"><button type="submit" class="b pri big" data-fk="go" ${S.send ? 'aria-disabled="true"' : ''}>${S.send ? 'Starting research' : 'Research prospect'}</button><p class="hint">Reads public pages. If a finding fits, it also writes a draft. No email is sent. <a class="lnk" href="/how-it-works#privacy" target="_blank" rel="noopener">How your details are used</a></p></div>`;
 const unk = () =>
   S.fail ? `<div class="warn" data-k="unk" role="alert"><p>${esc(S.fail.message)}</p>${S.fail.id ? `<div class="row">${b('openrun', 'Open that research', 'sec', S.fail.id)}</div>` : ''}</div>` : '';
 const filled = () => { const m = memory(); return Object.keys(blank()).some((k) => k !== 'kinds' && S.form[k].trim() && S.form[k] !== m?.[k]); };
@@ -404,12 +405,12 @@ const nowBlock = (r) => {
     now: e?.now || 'Saving the result',
     last: last ? (last.s ? r.sources[last.s].label.replace(/[….]$/, '') + '. ' : '') + last.out + (/[.…]$/.test(last.out) ? '' : '.') : 'Nothing finished yet.',
     next: STAGES[(e?.g ?? 7) + 1],
-    bad: r.hang ? 'The free model service is busy. Research will continue in a moment.' : S.lost ? 'Connection lost. Research will continue when you’re back online.' : bad ? `${bad.g === 2 ? 'One search didn’t finish' : 'One page didn’t load'}. Research is continuing without it.` : '',
+    bad: r.hang ? 'The free model service is busy. Research will continue in a moment.' : S.lost === 3 ? 'Research is paused because Preface isn’t responding. Everything found so far is saved.' : S.lost === 2 ? 'Preface isn’t responding. It will keep trying for a short while.' : S.lost ? 'Connection lost. Research will continue when you’re back online.' : bad ? `${bad.g === 2 ? 'One search didn’t finish' : 'One page didn’t load'}. Research is continuing without it.` : '',
   };
 };
 const nnl = (r) => {
   const n = nowBlock(r);
-  return `<dl class="nnl" aria-live="off"><div class="n1"><dt>Now</dt><dd data-k="n${r.step}">${esc(n.now)}</dd></div><div><dt>Last result</dt><dd>${esc(n.last)}</dd></div><div><dt>Next</dt><dd>${n.next}</dd></div></dl>${n.bad ? `<p class="part">${n.bad}</p>` : ''}`;
+  return `<dl class="nnl" aria-live="off"><div class="n1"><dt>Now</dt><dd data-k="n${r.step}">${esc(n.now)}</dd></div><div><dt>Last result</dt><dd>${esc(n.last)}</dd></div><div><dt>Next</dt><dd>${n.next}</dd></div></dl>${n.bad ? `<p class="part">${n.bad}</p>` : ''}${S.lost === 3 ? b('resume', 'Try again', 'sec') : ''}`;
 };
 
 /* Stops: what happened, and what the rep can do. A service problem never reads as a verdict on the prospect. */
@@ -457,7 +458,7 @@ function stop(r) {
 }
 const stopBox = (r) => {
   const s = stop(r);
-  return `<section class="stop" data-k="stop-${r.status}"><h2 tabindex="-1">${s.h}</h2><p>${s.p}</p>${part(r)}${s.x}${s.a ? `<div class="row">${s.a}</div>` : ''}${S.msg ? `<p class="err" role="alert">${esc(S.msg)}</p>` : ''}</section>${['hold', 'confirm'].includes(r.status) ? why3(r) : ''}`;
+  return `<section class="stop" data-k="stop-${r.status}"><h2 tabindex="-1">${s.h}</h2><p>${s.p}</p>${part(r)}${s.x}${s.a ? `<div class="row">${s.a}</div>` : ''}${S.msg ? `<p class="err" role="alert">${esc(S.msg)}</p>` : ''}</section>${['hold', 'confirm'].includes(r.status) ? why3(r) : ''}${askBox(r)}`;
 };
 const back = () => (run() ? `<p class="bk">${b('torun', `Back to ${esc(run().p.name)}’s research`, 'txt')}</p>` : '');
 const histNote = () =>
@@ -467,7 +468,7 @@ const histEmpty = () =>
     ? `<div class="he"><h1 tabindex="-1">History</h1><p>Your research will appear here after your first run.</p>${b('new', 'New research', 'pri', 'e')}</div>`
     : S.load === 'wait'
       ? `<div class="he"><h1 tabindex="-1">History</h1><p>Loading your saved research.</p></div>`
-      : `<div class="he"><h1 tabindex="-1">History</h1><p>We couldn’t load your saved research. Check your connection.</p>${b('reload', 'Try again', 'pri')}</div>`;
+      : `<div class="he"><h1 tabindex="-1">History</h1><p>We couldn’t load your saved research. Check your connection, or try again in a moment.</p>${b('reload', 'Try again', 'pri')}</div>`;
 
 /* ---------- Render ---------- */
 let last = '';
@@ -492,6 +493,7 @@ function render() {
     if (fk && !$(`#app [data-fk="${CSS.escape(fk)}"]`)) $('#app h1, #app h2[tabindex]')?.focus({ preventScroll: true });
     last = key;
   }
+  route();
   kick();
   save();
 }
@@ -701,6 +703,10 @@ const ACT = {
     else animate('intro');
   },
   reload: () => boot(),
+  resume: () => {
+    S.lost = 0;
+    drive(S.cur);
+  },
   torun: () => {
     if (run()) S.view = 'run';
   },
@@ -1008,6 +1014,7 @@ document.addEventListener('mouseup', (e) => {
 });
 document.addEventListener('submit', (e) => {
   e.preventDefault();
+  if (e.target.dataset.fid === 'talk') return; // handled in ask.js
   if (e.target.dataset.fid === 'who') {
     const r = run(),
       w = { title: S.who.title.trim(), domain: S.who.domain.trim() };

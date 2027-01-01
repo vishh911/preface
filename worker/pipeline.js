@@ -1,6 +1,6 @@
 // One research run, one stage per request. Each stage reads the saved run, does one job, and returns the changed run.
 import { search, extract, think, ServiceError } from './providers.js';
-import { PLAN, JUDGE, WRITE, CHECK } from './prompts.js';
+import { PLAN, JUDGE, WRITE, CHECK, ANSWER } from './prompts.js';
 import { criteria, tier, TIER } from './fit.js';
 import { overlap, bestLine, longest, plainLine, clip, squash, fold, keywords, sameStory, sameTitle, hasName, samePerson, steering, plainText, passages, rank, literal, findDate, showDate, strayNumbers, spoken } from './text.js';
 
@@ -76,10 +76,11 @@ const pubOf = (url, company) => {
   const h = new URL(url).hostname;
   return h.replace(/\.(com|co|org|net|io|in|ai)(\.\w\w)?$/, '').includes(slug(company)) ? company : h;
 };
-// razorpay.com from engineering.razorpay.com, acme.co.in from www.acme.co.in
+// example.com from engineering.example.com, acme.co.in from www.acme.co.in
 export const base2 = (h) => h.replace(/^www\./, '').split('.').slice(/\.(co|com|org|net|gov|ac)\.\w\w$/.test(h) ? -3 : -2).join('.');
 // Appointment stories and biographies confirm a role and little else
 const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
+const sent = (x) => (/[.!?…]$/.test(x) ? x : x + '.');
 const reason = (x) => cap(clip(x, 120).replace(/\.$/, ''));
 export const bio = (title, name) => /\b(appoint|elevat|promot|named|joins|hires|profile|biography|career)/i.test(title) || (hasName(title, name) && /^[^\w]*[\p{L}.' -]{3,40}\s*[|·@:(,–—-]/u.test(title) && hasName(title.split(/[|·@:(,–—]|\s-\s/)[0], name));
 function candidate(r, x, qi) {
@@ -157,39 +158,43 @@ function choose(r) {
 }
 
 /* ---- Read ---- */
+// One download for all pages, then one page per request. Cleaning a long page takes a few milliseconds, and the free plan allows 10 for each request.
 async function read(env, r, pool) {
-  const list = Object.values(r.sources).filter((s) => s.state === 'open');
-  spend(r, 1);
-  let got;
-  try {
-    got = await extract(env, list.map((s) => s.url));
-  } catch (e) {
-    r.use.credits--;
-    throw e;
-  }
-  let good = 0;
-  for (const s of list) {
-    const raw = got.get(s.url), lines = raw ? plainText(raw).split('\n') : [], kept = lines.filter((t) => !steering(t)), text = kept.join('\n');
-    // A second look after lines are joined, in case an instruction was split across two
-    const clean = passages(text).filter((t) => !steering(squash(t)));
-    const ev = { g: 3, s: s.id, why: s.qi === 0 && !r.from ? `Find ${r.p.name}’s current role` : s.qi === 1 ? 'Find what happened and who is quoted' : 'Look for a link to what you sell' };
-    if (!clean.length) {
-      s.state = 'bad';
-      ev.bad = 1;
-      ev.out = raw ? 'The page had no readable text' : 'Page didn’t load';
-    } else {
-      good++;
-      s.state = 'read';
-      s.got = today();
-      s.named = hasName(text, r.p.name) ? 1 : 0;
-      if (!s.day) { s.day = findDate(text, s.url); s.date = showDate(s.day); s.long = showDate(s.day, 1); }
-      pool[s.id] = rank(clean, { ...r.p, terms: r.terms }, 12).map((x) => x.t);
-      ev.out = `${hasName(text, r.p.name) ? `Mentions ${r.p.name}` : `Doesn’t mention ${r.p.name}`}${lines.length > kept.length ? '. Text aimed at AI tools was ignored' : ''}`;
+  const list = Object.values(r.sources).filter((s) => s.state === 'open'), held = (s) => '~' + s.id;
+  if (!list.some((s) => held(s) in pool)) {
+    spend(r, 1);
+    let got;
+    try {
+      got = await extract(env, list.map((s) => s.url));
+    } catch (e) {
+      r.use.credits--;
+      throw e;
     }
-    r.events.push(ev);
+    for (const s of list) pool[held(s)] = String(got.get(s.url) || '').slice(0, 30000);
+    return;
   }
-  if (!good && !Object.values(r.sources).some((s) => s.state === 'read')) {
-    for (const s of list) s.state = 'open';
+  const s = list.find((x) => held(x) in pool), raw = pool[held(s)];
+  delete pool[held(s)];
+  const lines = raw ? plainText(raw).split('\n') : [], kept = lines.filter((t) => !steering(t)), text = kept.join('\n');
+  // A second look after lines are joined, in case an instruction was split across two
+  const clean = passages(text).filter((t) => !steering(squash(t)));
+  const ev = { g: 3, s: s.id, why: s.qi === 0 && !r.from ? `Find ${r.p.name}’s current role` : s.qi === 1 ? 'Find what happened and who is quoted' : 'Look for a link to what you sell' };
+  if (!clean.length) {
+    s.state = 'bad';
+    ev.bad = 1;
+    ev.out = raw ? 'The page had no readable text' : 'Page didn’t load';
+  } else {
+    s.state = 'read';
+    s.got = today();
+    s.named = hasName(text, r.p.name) ? 1 : 0;
+    if (!s.day) { s.day = findDate(text, s.url); s.date = showDate(s.day); s.long = showDate(s.day, 1); }
+    pool[s.id] = rank(clean, { ...r.p, terms: r.terms }, 12).map((x) => x.t);
+    ev.out = `${s.named ? `Mentions ${r.p.name}` : `Doesn’t mention ${r.p.name}`}${lines.length > kept.length ? '. Text aimed at AI tools was ignored' : ''}`;
+  }
+  r.events.push(ev);
+  if (list.length > 1) return;
+  if (!Object.values(r.sources).some((x) => x.state === 'read')) {
+    for (const x of Object.values(r.sources)) if (x.state === 'bad') x.state = 'open';
     r.events = r.events.filter((e) => e.g !== 3);
     r.use.credits--;
     throw new ServiceError('Tavily', 'unreadable');
@@ -215,7 +220,8 @@ async function judge(env, r, pool) {
   /* Identity. Every conclusion must point to a passage that names the person. */
   const I = o.identity, greet = squash(I.greet);
   r.greet = greet && fold(name).split(' ').includes(fold(greet)) ? greet : name;
-  const anyPage = live.some((s) => hasName(all(s.id), name));
+  // One page must show this person and this company together. A namesake elsewhere is not a match.
+  const firm = fold(company).split(' ')[0], anyPage = live.some((s) => hasName(all(s.id), name) && (fold(all(s.id)).includes(firm) || slug(new URL(s.url).hostname).includes(slug(company))));
   const cited = hasName(text(I.passage), name) || (where(I.passage) && hasName(all(where(I.passage)), name));
   let st = I.status;
   const now = squash(I.current_title), seen = now && fold(text(I.passage)).includes(fold(now));
@@ -272,7 +278,7 @@ async function judge(env, r, pool) {
       st: fits ? 'fits' : f.kind === 'role' ? 'role' : 'aside',
       p: [link === 'none' ? 0 : 1, pwhy || (f.kind === 'role' ? 'Shows their job, not something recent' : link === 'none' ? `The page doesn’t connect this to ${r.greet}` : `The page connects this to ${r.greet}`)], o: [f.offer_fits ? 1 : 0, reason(f.offer_why) || (f.offer_fits ? 'This is something your offer applies to' : 'Nothing here is something your offer applies to')],
       m: cap(clip(f.matters, 300)), c: cap(clip(f.connects, 340)),
-      why: loose && link !== 'none' ? 'The quoted words don’t describe this clearly enough to open with.' : old ? `From ${src.long}, which is too old to open with.` : stray.length ? 'The summary went further than the passage, so it was set aside.' : !fits && f.kind === 'signal' && /^kept/i.test(f.verdict) ? (link === 'none' ? pwhy : reason(f.offer_why)) : clip(f.verdict, 160).replace(/^kept\s*[–—:-]\s*(\p{L})/iu, (_, c) => c.toUpperCase()),
+      why: loose && link !== 'none' ? 'The quoted words don’t describe this clearly enough to open with.' : old ? `From ${src.long}, which is too old to open with.` : stray.length ? 'The summary went further than the passage, so it was set aside.' : !fits && f.kind === 'signal' ? sent(link === 'none' ? pwhy || `The page doesn’t connect this to ${r.greet}` : !f.offer_fits ? reason(f.offer_why) || 'Nothing here is something your offer applies to' : 'The link to your offer wasn’t clear enough to use') : clip(f.verdict, 160).replace(/^kept\s*[–—:-]\s*(\p{L})/iu, (_, c) => c.toUpperCase()),
       best: '',
     };
   }).filter(Boolean);
@@ -281,9 +287,12 @@ async function judge(env, r, pool) {
     out: st === 'confirmed' ? `${r.p.title ? 'Role confirmed' : 'Person confirmed'}. ${clip(I.note, 200)}` : st === 'title_differs' ? 'The current title doesn’t match the one you entered' : clip(I.note, 220),
   });
   if (st === 'unclear') return end(r, 'who', { kind: 'who', note: clip(I.note, 240) || `The pages we read don’t confirm ${name} at ${company}.` });
-  const best = r.findings.find((f) => f.n === o.chosen && f.st === 'fits') || r.findings.filter((f) => f.st === 'fits').sort((a, b) => ['quoted', 'named', 'their_area'].indexOf(a.link) - ['quoted', 'named', 'their_area'].indexOf(b.link) || (r.sources[b.s].day || '').localeCompare(r.sources[a.s].day || ''))[0];
+  let best = r.findings.find((f) => f.n === o.chosen && f.st === 'fits') || r.findings.filter((f) => f.st === 'fits').sort((a, b) => ['quoted', 'named', 'their_area'].indexOf(a.link) - ['quoted', 'named', 'their_area'].indexOf(b.link) || (r.sources[b.s].day || '').localeCompare(r.sources[a.s].day || ''))[0];
+  // A general remark is a weak opening when something specific also fits, so the specific event wins whatever the model preferred
+  const firmer = best?.sig === 'statement' && r.findings.find((f) => f.st === 'fits' && !['statement', 'other'].includes(f.sig) && ['quoted', 'named'].includes(f.link));
+  if (firmer) best = firmer;
   r.best = best?.id || null;
-  for (const f of r.findings) f.best = f === best && f.n === o.chosen && o.chosen_why ? clip(o.chosen_why, 240) : f === best ? 'The strongest finding that connects to both.' : 'Chosen by you.';
+  for (const f of r.findings) f.best = f === firmer ? 'It describes something specific. The other choice was a general remark.' : f === best && f.n === o.chosen && o.chosen_why ? clip(o.chosen_why, 240) : f === best ? 'The strongest finding that connects to both.' : 'Chosen by you.';
   r.lost = lost;
   r.gap = clip(o.gap, 260);
   if (st !== 'confirmed') {
@@ -317,7 +326,7 @@ export function acceptTitle(r) {
 /* ---- Write and check ---- */
 const offerOf = (r) => [r.p.offer, ...(r.p.rules || []).filter((x) => x.k === 'note').map((x) => x.t)].join(' ');
 const evidence = (r, f) => { const s = r.sources[f.s]; return { quote: f.quote, source_title: s.title, publisher: s.pub, date: s.day || 'unknown' }; };
-// An email to Khilan must not talk about Khilan
+// An email to Dana must not talk about Dana
 const third = (r, d) => ['subject', 'opening', 'idea', 'ask'].filter((k) => hasName(d[k], r.p.name) || (r.greet && new RegExp(`(^|[^\\p{L}])${r.greet.replace(/[^\p{L}\p{N} ]/gu, '.')}([^\\p{L}]|$)`, 'iu').test(d[k])));
 async function compose(env, r, f) {
   const d = await draft(env, r, f);
@@ -385,6 +394,23 @@ export async function redraft(env, r, id) {
   r.draft = build(r, f, d);
   r.reviewed = false;
   return true;
+}
+
+/* ---- Questions about one finished run ---- */
+// Uses only this run's saved evidence and the smaller model. An answer without a real reference, or with a number the evidence lacks, is not shown.
+export async function answer(env, r, pool, q) {
+  const facts = {}, src = {};
+  const put = (id, text, s, quote) => { if (text) { facts[id] = clip(text, 420); src[id] = { s: s || '', quote: clip(quote || '', 240) }; } };
+  for (const c of r.account?.list || []) put(c.id, `Company criterion "${c.t}": ${c.state}. ${c.note}`, c.s, c.quote);
+  for (const f of r.findings) put(f.id, `${f.id === r.used ? 'Finding used in the email' : f.st === 'fits' ? 'Finding that also fits' : 'Finding set aside'}: ${f.fact} "${f.quote}" ${f.why}`, f.s, f.quote);
+  const all = Object.entries(pool).flatMap(([s, l]) => (r.sources[s]?.state === 'read' ? l.map((t, i) => ({ s, t, k: `${s}.${i + 1}` })) : [])), want = new Set(keywords(q));
+  const near = all.map((x) => ({ ...x, n: keywords(x.t).filter((w) => want.has(w)).length })).filter((x) => x.n).sort((a, b) => b.n - a.n).slice(0, 5);
+  for (const x of near) put(x.k, x.t, x.s, x.t);
+  const use = { calls: 0, tokens: 0 };
+  const o = await ask(env, { use }, ANSWER, { question: q, prospect: { name: r.p.name, title: r.p.title, company: r.p.company }, offer: r.p.offer, outcome: r.status, evidence: facts });
+  const refs = [...new Set(o.refs)].filter((k) => facts[k]).slice(0, 3), text = clip(plainLine(o.answer), 420);
+  const good = o.answerable && text && refs.length && !steering(text) && !strayNumbers(text, refs.map((k) => facts[k]).join(' ')).length;
+  return good ? { ok: 1, text, refs: refs.filter((k) => src[k].s).map((k) => ({ s: src[k].s, quote: src[k].quote })) } : { ok: 0 };
 }
 
 /* ---- Control ---- */

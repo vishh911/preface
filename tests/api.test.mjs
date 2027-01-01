@@ -119,6 +119,27 @@ test('runs', all, async (t) => {
     assert.ok(r.events.some((e) => /2 suggestions dropped/.test(e.out)));
   });
   await t.test('an overclaim is removed before the draft is shown', async () => { const r = await visitor().full('Overclaim'); assert.ok(!/struggles/.test(r.draft.body)); assert.ok(r.events.some((e) => /narrowed/.test(e.out))); });
+  await t.test('changed employer pauses and names the new one', async () => { const r = await visitor().full('Moved'); assert.deepEqual([r.status, r.stop.moved, r.draft], ['confirm', 'Fernhill', null]); });
+  await t.test('a namesake on pages that never mention the company is not accepted', async () => { const r = await visitor().full('Namesake'); assert.deepEqual([r.status, r.draft], ['who', null]); });
+  await t.test('a specific event wins over a general remark the model preferred', async () => { const r = await visitor().full('Vaguepick'), f = r.findings.find((x) => x.id === r.used); assert.equal(f.name, 'Order changes'); assert.match(f.best, /specific/); });
+  await t.test('news more than two years old is never the opening', async () => { const r = await visitor().full('Stale'), f = r.findings.find((x) => x.name === 'Order changes'); assert.equal(r.status, 'hold'); assert.match(f.why, /too old/); });
+  await t.test('a set-aside finding gives the failed check as its reason, never praise', async () => { const r = await visitor().full('Northwind'), f = r.findings.find((x) => x.name === 'Returns desk'); assert.equal(f.why, 'The page credits Omar Quill, not Dana.'); });
+  await t.test('questions: grounded in this run only, refused without evidence, no search', async () => {
+    const v = visitor(), r = await v.full('Curious'), ask = async (q) => v('POST', `/${r.id}/ask`, { q }), a = await calls();
+    const good = await ask('What does Juno do?');
+    assert.ok(good.answer.ok && good.answer.refs.length && good.answer.refs.every((x) => r.sources[x.s]));
+    assert.equal((await ask('What is the weather like there?')).answer.ok, 0);
+    assert.equal((await ask('Anything unsourced?')).answer.ok, 0, 'an invented reference is refused');
+    assert.equal((await ask('What is their revenue?')).answer.ok, 0, 'a number the evidence lacks is refused');
+    assert.equal((await ask('are you busy')).code, 503);
+    assert.equal((await ask('  ')).code, 422);
+    assert.equal((await ask('x'.repeat(301))).code, 422);
+    assert.equal((await visitor()('POST', `/${r.id}/ask`, { q: 'What does Juno do?' })).code, 404);
+    const b = await calls();
+    assert.equal(b.judgement - a.judgement >= 0 && (await v('GET', `/${r.id}`)).run.use.searches, r.use.searches);
+    for (let i = 0; i < 4; i++) await ask('What does Juno do?');
+    assert.equal((await ask('What does Juno do?')).code, 429, 'eight typed questions a run');
+  });
   await t.test('the pitch never goes to the search engine', async () => { const r = await visitor().full('Leaky'); assert.ok(r.events.filter((e) => e.q).every((e) => !e.q.includes('ambiguous requests before'))); });
 });
 test('service failures', all, async (t) => {
@@ -147,6 +168,7 @@ test('service failures', all, async (t) => {
   await t.test('daily limit stops clearly', async () => { const r = await visitor().full('Dailycap'); assert.deepEqual([r.status, r.stop.why, r.stop.service], ['failed', 'limit', 'Groq']); });
   await t.test('larger model used up for the day: the smaller one finishes and the run says so', async () => { const r = await visitor().full('Maincap'); assert.deepEqual([r.status, r.small], ['review', 1]); });
   await t.test('search allowance used up', async () => assert.equal((await visitor().full('Spent')).stop.why, 'budget'));
+  await t.test('an empty model answer is a failure, not a verdict', async () => { const v = visitor(), r = await v.full('Emptyreply'); assert.deepEqual([r.status, r.stop.why], ['failed', 'malformed']); });
   await t.test('malformed answers fail, then retry keeps pages', async () => {
     const v = visitor(), r = await v.full('Garbled');
     assert.equal(r.stop.why, 'malformed');

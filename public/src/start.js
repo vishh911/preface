@@ -84,6 +84,39 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden) whenSeen();
 });
 
+/* ---------- Back and Forward ----------
+   Each screen has its own address after the #, which never leaves the browser. A run's address only opens in the browser that made it. */
+let routed = 0;
+const spot = () => (S.view === 'run' && S.cur ? '#run-' + S.cur : S.view === 'history' ? (S.ho === 'needs' ? '#needs-review' : '#history') : S.view === 'how' ? '#how-it-works' : '');
+const TITLE = document.title;
+function route() {
+  const r = S.view === 'run' && run();
+  document.title = r ? `${r.p.name} | Preface` : S.view === 'history' ? (S.ho === 'needs' ? 'Needs review | Preface' : 'History | Preface') : S.view === 'how' ? 'How it works | Preface' : TITLE;
+  if (!routed) return;
+  const to = spot();
+  if (to === location.hash) return;
+  history[routed === 1 ? 'replaceState' : 'pushState'](null, '', to || location.pathname);
+  routed = 2;
+}
+function visit() {
+  const h = location.hash, id = h.match(/^#run-([0-9a-f]{20})$/)?.[1];
+  if (id) {
+    const r = S.runs.find((x) => x.id === id);
+    if (r) show(r);
+    else ACT.history();
+  } else if (h === '#history') ACT.history();
+  else if (h === '#needs-review') ACT.needs();
+  else if (h === '#how-it-works') ACT.how();
+  else ACT.new();
+}
+addEventListener('popstate', () => {
+  // An address that no longer exists is corrected in place, so Back can't get stuck on it
+  routed = 1;
+  visit();
+  render();
+  routed = 2;
+});
+
 /* ---------- Start ---------- */
 function start() {
   let s = {};
@@ -98,7 +131,12 @@ function start() {
   if (view === 'run') S.view = 'history';
   render();
   S.view = view === 'run' && S.cur ? 'run' : S.view;
-  boot();
+  boot().then(() => {
+    if (location.hash) visit();
+    routed = 1;
+    render();
+    routed = 2;
+  });
   document.fonts?.ready.then(() => kick(300));
 }
 new ResizeObserver((e) => {

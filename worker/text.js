@@ -56,8 +56,14 @@ export const sameTitle = (a, b) => {
   return x.every((w) => y.includes(w)) || y.every((w) => x.includes(w));
 };
 export const hasName = (text, name) => {
-  const t = ' ' + words(text).join(' ') + ' ', n = words(name);
+  const n = words(name);
   if (!n.length) return false;
+  // Long pages: leave early when the last name isn't there at all
+  const f = fold(text);
+  return f.includes(n.at(-1)) && nameIn(f.match(/[\p{L}\p{N}]+/gu) || [], n);
+};
+const nameIn = (list, n) => {
+  const t = ' ' + list.join(' ') + ' ';
   if (t.includes(' ' + n.join(' ') + ' ')) return true;
   return n.length > 1 && n[0].length > 1 && new RegExp(` ${n[0]} (\\p{L}+ ){0,2}${n.at(-1)} `, 'u').test(t);
 };
@@ -68,7 +74,7 @@ export const steering = (s) =>
   /\b(ignore|disregard|forget|override)\b.{0,40}\b(previous|prior|above|earlier|all|any|your)\b.{0,30}\b(instruction|prompt|rule|direction)s?\b|\bsystem prompt\b|\b(as|you are) an? (ai|language model|assistant|llm)\b.{0,60}\b(must|should|now|respond|output)\b|<\/?(system|assistant|instructions?)>/i.test(s);
 
 export function plainText(md) {
-  return String(md ?? '').slice(0, 45000)
+  return String(md ?? '').slice(0, 30000)
     .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ').replace(/\[([^\]]*)\]\((?:[^()]|\([^)]*\))*\)/g, '$1')
     .replace(/<[^>]{1,300}>/g, ' ').replace(/^[#>*\-+|\s]+/gm, '').replace(/[*_]{2,}/g, '').replace(/[ \t\u00a0]+/g, ' ');
 }
@@ -90,11 +96,11 @@ export function passages(text) {
   return out;
 }
 export function rank(list, { name, title, company, offer, terms }, keep) {
-  const last = words(name).at(-1), role = keywords(title), sell = [...new Set([...keywords(offer), ...keywords((terms || []).join(' '))])], co = words(company)[0];
+  const who = words(name), last = who.at(-1), role = keywords(title), sell = [...new Set([...keywords(offer), ...keywords((terms || []).join(' '))])], co = words(company)[0];
   const scored = list.map((t, i) => {
-    const w = new Set(words(t));
+    const ws = words(t), w = new Set(ws);
     let s = i < 2 ? 1.5 : 0;
-    if (hasName(t, name)) s += 5;
+    if (who.length && w.has(who.at(-1)) && nameIn(ws, who)) s += 5;
     else if (last?.length > 2 && w.has(last)) s += 2;
     s += Math.min(2, role.filter((x) => w.has(x)).length * 0.7) + Math.min(5, sell.filter((x) => w.has(x)).length * 1.3);
     if (w.has(co)) s += 0.5;

@@ -20,12 +20,13 @@ function merge(n, force) {
   else S.runs[i] = n;
   return n;
 }
-const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+let pause = (ms) => new Promise((r) => setTimeout(r, ms));
 /* Asks the server for one stage at a time until the run stops. The server decides what happens; this only follows. */
 const driving = new Set();
 async function drive(id) {
   if (driving.has(id)) return;
   driving.add(id);
+  let misses = 0;
   try {
     while (S.runs.find((r) => r.id === id && live(r))) {
       // Stop is waiting for the current stage, so don't begin another
@@ -40,12 +41,14 @@ async function drive(id) {
           render();
           return;
         }
-        S.lost = 1;
+        // Offline waits for the connection. A failing server is tried a few times, further apart, then left alone.
+        S.lost = x.error.code === 'offline' ? 1 : ++misses > 5 ? 3 : 2;
         render();
-        await pause(4000);
+        if (S.lost === 3) return;
+        await pause(S.lost === 1 ? 4000 : Math.min(30000, 2000 * 2 ** misses));
         continue;
       }
-      S.lost = 0;
+      S.lost = misses = 0;
       if (x.run.status === 'running' && !live(was)) return;
       const r = merge(x.run);
       r.hang = x.wait > 2;
@@ -163,6 +166,7 @@ async function boot() {
   if (x.error) S.load = 'fail';
   else {
     S.load = 'ok';
+    S.ready = x.ready !== false;
     for (const r of [...x.runs].reverse()) merge(r);
     S.runs.sort((a, b) => b.created - a.created);
     if (S.view === 'run' && !run()) S.view = S.runs.length ? 'history' : 'new';

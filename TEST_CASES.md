@@ -4,15 +4,20 @@
 | Suite | Result |
 |---|---|
 | Unit | 15 of 15 |
-| API: runs 14, failures 9, drafts 2, privacy 8 | 33 of 33 |
-| Chromium, Firefox, WebKit behaviour | 217, 215 and 215, no failures |
-| Layout at 20 widths, 320 to 2560 | 864 checks, no failures |
-| Contrast, both themes | 172 checks, no failures |
-| axe accessibility rules | 68 of 68 screens, no violations |
+| API: runs 20, failures 10, drafts 2, privacy 8 | 40 of 40 |
+| Public pages and address script | 7 of 7 |
+| Missing keys, broken database | 6 of 6 |
+| Chromium, Firefox, WebKit behaviour | 286, 284 and 284, no failures |
+| Layout at 28 sizes, 320x568 to 2560x1440 | 1,246 checks, no failures |
+| Contrast, both themes | 184 checks, no failures |
+| axe accessibility rules | 72 of 72 screens, no violations |
+| 200% zoom and rotation | 39 of 39 |
 
 These use a stand-in for Tavily and Groq so failures can be forced. They cover timeouts, rate limits, unusable answers, partial pages, injected instructions, double submit, late replies, refresh, isolation between visitors, failed copy, reopening with no calls and rewriting with no search.
 
 ## Live, real services
+All before the final testing phase, which made no live calls.
+
 | Prospect and offer | Expected | Result |
 |---|---|---|
 | Khilan Haria, Razorpay, AI assistant testing | Draft | Draft, provisional Tier 2, 9.1 s, 3 searches, 4 calls |

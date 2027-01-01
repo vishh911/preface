@@ -298,6 +298,95 @@ const PARTS = {
       await end(p, at(''));
     }
   },
+  async ask() {
+    for (const [w, h] of [[1440, 900], [390, 844]]) {
+      const p = await open(w, h), at = (s) => `${w}: ${s}`, log = () => p.text('.tkl'), sent = [];
+      p.on('request', (r) => /\/ask$/.test(r.url()) && sent.push(r.url()));
+      const type = async (q) => { await p.fill('#t-q', q); await p.hit('t-go'); await p.waitForFunction(() => !talk(run()).busy && (talk(run()).err || !talk(run()).q)); await p.waitForTimeout(30); };
+      await p.go('Talky');
+      ok(!(await p.has('#t-q')), at('closed until asked for'));
+      await p.hit('talk');
+      const asked = await p.$$eval('#app .tkc button', (l) => l.map((e) => e.innerText));
+      ok(asked.length === 9 && !asked.includes('Why is there no draft?'), at('questions fit the outcome: ' + asked.length));
+      for (const q of asked) { await p.click(`#app .tkc button:text-is("${q}")`); ok((await p.text('.tkl article h4')) === q && (await p.text('.tkl article')).length > q.length + 25, at('answers ' + q)); }
+      ok((await p.$$('#app .tkl article')).length === 6 && !sent.length, at('suggested questions make no call, six kept'));
+      await p.click('#app .tkc button:text-is("What supports the opening?")');
+      ok(/Juno will do it straight away/.test(await p.text('.tkl article')) && /^https:/.test(await p.getAttribute('#app .tkl article a', 'href')), at('opening answer quotes and links the page'));
+      await type('why was the other finding rejected?');
+      ok(/credits Omar Quill, not Dana/.test(await p.text('.tkl article')) && !sent.length, at('a typed common question is answered here'));
+      await type('What does Juno do with cancellations?');
+      ok(sent.length === 1 && /cancel an order/.test(await p.text('.tkl article')) && (await p.$('#app .tkl article blockquote')) !== null, at('an unusual question is answered with a passage'));
+      await type('What is the weather there?');
+      ok(/doesn’t answer this/.test(await p.text('.tkl article')) && /new research/.test(await p.text('.tkl article')), at('says it doesn’t know, and searches nothing'));
+      await type('are they busy');
+      ok(/wasn’t answered/.test(await p.text('.tkf')) && (await p.inputValue('#t-q')) === 'are they busy', at('service fault keeps the question'));
+      await p.fill('#t-q', '');
+      await p.hit('t-go');
+      ok(/Type a question first/.test(await p.text('.tkf')), at('empty question'));
+      const before = await p.body();
+      await p.click('#app .tkc button:text-is("Make the email shorter")');
+      ok((await p.body()) === before && /words/.test(await p.text('.tkl article')), at('shorter version is only a preview'));
+      await p.hit('rev:').catch(() => {});
+      await p.click('#app [data-act=tuse]');
+      const now = await p.body();
+      ok(now.length < before.length && now.includes('cancel an order') && (await p.evaluate(() => linked(run()) && !run().reviewed)), at('used: source still linked, review cleared'));
+      await p.click('#app [data-act=tback]');
+      ok((await p.body()) === before && (await p.evaluate(() => !!linked(run()))), at('longer version comes back exactly'));
+      await p.click('#app .tkc button:text-is("Make the email shorter")');
+      await p.editor();
+      await p.pick('One pair');
+      await p.keyboard.type('Two pairs');
+      const mine = await p.body();
+      await p.click('#app [data-act=tuse]').catch(() => {});
+      ok((await p.body()) === mine, at('my own edit is never overwritten by an old preview'));
+      const first = await p.evaluate(() => S.cur);
+      await p.go('Silent', { offer: DOCK }, 'hold');
+      await p.hit('talk');
+      ok(!(await p.has('.tkl')) && /Why is there no draft/.test(await p.text('.tkc')) && !/Make the email/.test(await p.text('.tkc')), at('another run starts empty'));
+      await p.click('#app .tkc button:text-is("Why is there no draft?")');
+      ok(/loading docks/.test(await log()) && !/cancel an order/.test(await log()), at('no answer crosses between runs'));
+      // Back and Forward
+      const second = await p.evaluate(() => S.cur), cur = () => p.evaluate(() => S.view + ':' + (S.view === 'run' ? S.cur : ''));
+      await p.nav('history');
+      await p.goBack();
+      ok((await cur()) === 'run:' + second, at('Back returns to the run'));
+      await p.goBack();
+      ok((await cur()) === 'new:', at('Back again returns to the form'));
+      await p.goBack();
+      ok((await cur()) === 'run:' + first, at('and to the earlier run'));
+      await p.goForward(); await p.goForward();
+      ok((await cur()) === 'run:' + second && /Dana Reyes \| Preface/.test(await p.title()), at('Forward works, and the tab names the run'));
+      ok(!/Dana|Talky|Silent/i.test(p.url()), at('no prospect details in the address'));
+      await p.reload();
+      await p.waitForFunction(() => S.load === 'ok' && S.view === 'run');
+      ok((await cur()) === 'run:' + second, at('refresh keeps the screen'));
+      await p.goto(U + '#run-00000000000000000000');
+      await p.reload();
+      await p.waitForFunction(() => S.load === 'ok' && S.view === 'history');
+      ok(true, at('an unknown run address opens History'));
+      await end(p, at(''));
+    }
+    // The server fails while research is running
+    const p = await open();
+    let down = 1, tries = 0;
+    await p.route('**/advance', (r) => (down ? (tries++, r.fulfill({ status: 500, contentType: 'application/json', body: '{"error":{"code":"error","message":"x"}}' })) : r.continue()));
+    await p.evaluate(() => { pause = () => new Promise((r) => setTimeout(r, 20)); });
+    await p.fillin('Serverdown');
+    await p.hit('go');
+    await p.waitForFunction(() => S.lost === 3);
+    ok(tries === 6 && /isn’t responding/.test(await p.text()) && !/back online/.test(await p.text()), 'server fault: named correctly, stops after a few tries: ' + tries);
+    down = 0;
+    await p.hit('resume:');
+    await p.done();
+    ok(true, 'and continues when asked');
+    await end(p);
+    const q = await open();
+    await q.route('**/api/runs', (r) => r.fulfill({ contentType: 'application/json', body: '{"ready":false,"runs":[]}' }));
+    await q.reload();
+    await q.waitForFunction(() => S.load === 'ok');
+    ok(/isn’t available right now/.test(await q.text('form')), 'missing setup is shown before anyone fills the form');
+    await end(q);
+  },
   async recover() {
     const p = await open();
     await p.fillin('Refresh');

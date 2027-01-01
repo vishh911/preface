@@ -1,13 +1,13 @@
 // Serves /api. Static files are served by Cloudflare from ./public. One visitor can never read another visitor's runs.
-import { newRun, step, redraft, acceptTitle, pendingFor } from './pipeline.js';
+import { newRun, step, redraft, acceptTitle, pendingFor, answer } from './pipeline.js';
 import { ServiceError } from './providers.js';
 import { cleanTargeting, sameTargeting } from './fit.js';
 import { base2, bio } from './pipeline.js';
 import { squash, host, fold, hasName } from './text.js';
 
-const DAY = 864e5, LOCK = 50000;
+const DAY = 864e5, LOCK = 50000, ASKS_PER_RUN = 8;
 const LIMIT = { name: 100, company: 100, title: 150, offer: 600 };
-const NO = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' };
+const NO = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-robots-tag': 'noindex, nofollow' };
 const json = (body, status = 200, head = {}) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', ...NO, ...head } });
 const oops = (status, code, message, more) => json({ error: { code, message, ...more } }, status);
 const hex = async (s) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -190,6 +190,25 @@ async function edit(env, sid, id, body) {
   return s ? json({ run: shown(r, s.ver) }) : oops(409, 'stale', 'This draft changed in another tab. Reload to see it.');
 }
 
+/* One question about one finished run. Reads only that run, never searches, and never touches the larger model's allowance. */
+async function question(env, sid, id, body) {
+  const x = await row(env, sid, id), q = typeof body.q === 'string' ? squash(body.q.replace(/[\u0000-\u001f\u007f]/g, ' ')) : '';
+  if (!x) return oops(404, 'gone', 'This run is no longer saved.');
+  const r = JSON.parse(x.data);
+  if (r.status === 'running') return oops(409, 'active', 'Wait for the research to finish, then ask again.');
+  if ((q.match(/\p{L}/gu) || []).length < 3 || q.length > 300) return oops(422, 'input', q.length > 300 ? 'Keep the question under 300 characters.' : 'Type a question first.');
+  if (!env.GROQ_API_KEY) return oops(503, 'setup', 'Only the suggested questions work right now.');
+  const day = new Date().toISOString().slice(0, 10), till = Date.now() + 2 * DAY;
+  if (!(await take(env, `q:${id}`, ASKS_PER_RUN, till))) return oops(429, 'quota', 'You’ve asked as many typed questions as one run allows. The suggested questions still work.');
+  if (!(await take(env, `a:${day}`, +env.ASKS_PER_DAY, till))) { await give(env, `q:${id}`); return oops(429, 'quota', 'Preface has reached its free daily limit for typed questions. The suggested questions still work.'); }
+  try {
+    return json({ answer: await answer(env, r, JSON.parse(x.pool), q) });
+  } catch (e) {
+    if (!(e instanceof ServiceError)) throw e;
+    return oops(503, 'writer', 'The model service is busy, so this question wasn’t answered. The suggested questions still work.');
+  }
+}
+
 async function api(req, env, ctx, url) {
   const write = req.method !== 'GET';
   if (write) {
@@ -219,6 +238,7 @@ async function api(req, env, ctx, url) {
     const x = await row(env, sid, id);
     res = x ? json({ run: shown(JSON.parse(x.data), x.ver, busy(x)) }) : oops(404, 'gone', 'This run is no longer saved.');
   } else if (verb === 'draft' && m === 'PUT') res = await edit(env, sid, id, body);
+  else if (verb === 'ask' && m === 'POST') res = await question(env, sid, id, body);
   else if (m === 'POST' && ['advance', 'stop', 'retry', 'confirm', 'redraft'].includes(verb)) {
     // Finishes the current stage even if the visitor closes the tab, so paid work is saved
     const job = mutate(env, sid, id, verb, body);
