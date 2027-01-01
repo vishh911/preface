@@ -1977,7 +1977,6 @@
   border-radius: 6px;
   background: var(--sf);
   padding: 20px 14px 22px;
-  --t: 5.6s;
 }
 .fl ol {
   list-style: none;
@@ -2085,7 +2084,7 @@
   background: var(--hot);
   opacity: 0;
   --go: calc(100% - 108px);
-  animation: fl-run var(--t) linear calc(var(--i) * 0.55s - 0.3s) infinite;
+  animation: fl-run 0.36s linear calc(var(--i) * 0.55s - 0.3s);
 }
 .fl li.off {
   opacity: 0.38;
@@ -2097,7 +2096,7 @@
   display: none;
 }
 .fl .fpl svg {
-  animation: fl-lift var(--t) ease-in-out calc(var(--i) * 0.55s) infinite;
+  animation: fl-lift 0.7s ease-in-out calc(var(--i) * 0.55s);
 }
 .fl li.off svg {
   animation: none;
@@ -2107,11 +2106,10 @@
     opacity: 1;
     left: calc(-50% + 50px);
   }
-  6% {
+  92% {
     opacity: 1;
     left: calc(50% - 58px);
   }
-  6.5%,
   100% {
     opacity: 0;
     left: calc(50% - 58px);
@@ -2119,18 +2117,12 @@
 }
 @keyframes fl-lift {
   0%,
-  13%,
   100% {
     transform: none;
   }
-  5% {
+  40% {
     transform: translateY(-9px);
   }
-}
-.hush *,
-.hush *::before,
-.hush *::after {
-  animation-play-state: paused !important;
 }
 .ftp {
   fill: var(--tp);
@@ -2195,7 +2187,7 @@
   font-size: 14px;
   font-weight: 550;
 }
-.nk span::before {
+.nk .nkb::before {
   content: '';
   display: inline-block;
   width: 15px;
@@ -2302,13 +2294,20 @@
   stroke-width: 3;
   stroke-linecap: round;
   stroke-dasharray: 0.12 2;
-  animation: wire 3.6s linear calc(var(--i, 0) * 0.45s) infinite;
+  stroke-dashoffset: 0.12;
+  opacity: 0;
+  animation: wire 1.5s linear calc(var(--i, 0) * 0.35s) 2;
 }
 @keyframes wire {
   from {
+    opacity: 1;
     stroke-dashoffset: 0.12;
   }
+  95% {
+    opacity: 1;
+  }
   to {
+    opacity: 0;
     stroke-dashoffset: -1.1;
   }
 }
@@ -2461,11 +2460,10 @@
     opacity: 1;
     top: -26px;
   }
-  6% {
+  92% {
     opacity: 1;
     top: 4px;
   }
-  6.5%,
   100% {
     opacity: 0;
     top: 4px;
@@ -3032,5 +3030,168 @@
   }
   .im > section {
     min-width: 0;
+  }
+}
+/* On a tall screen the form and the drawing start lower, together */
+@container app (min-width: 860px) {
+  .pA .of,
+  .pA .ov {
+    padding-top: max(clamp(28px, 3.2cqw, 54px), calc((100vh - 860px) * 0.35));
+  }
+}
+
+.fl li + li::after {
+  opacity: 0;
+}
+/* Status key: each one is a button that picks out its own boxes */
+.nkb {
+  border: 1px solid var(--bd);
+  border-radius: 99px;
+  background: var(--sf);
+  padding: 6px 14px;
+  min-height: 40px;
+  font-size: 15px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+}
+.nkb:hover {
+  background: var(--hov);
+}
+.nkb[aria-pressed='true'] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--bg);
+}
+.ig :is(ul li, .hub, .lp p) {
+  transition: opacity 0.25s;
+}
+.ig.only :where(ul li, .hub, .lp p, .wr, .lp svg) {
+  opacity: 0.22;
+}
+.ig.now .hub,
+.ig.pre .wp,
+.ig.plan ul li:not(.wp),
+.ig.plan .lp p {
+  opacity: 1;
+}
+/* Larger words where there is room */
+.pA .hwt .qs h3 {
+  font-size: 19px;
+}
+.pA .hwt .qs p {
+  font-size: 16px;
+}
+.pA .pf {
+  margin: 14px 0 0;
+  padding: 22px 24px;
+  border: 1px solid var(--li);
+  border-radius: 6px;
+  background: var(--sf);
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 18px 36px;
+}
+.pf figcaption {
+  grid-column: 1/-1;
+  font-size: 19px;
+  font-weight: 650;
+}
+.pf span {
+  font-size: 14px;
+  color: var(--mu);
+}
+.pA .pf blockquote,
+.pA .pf p {
+  margin: 6px 0 0;
+  font: 500 20px/1.45 var(--ui);
+}
+.pA .pf blockquote {
+  padding-left: 14px;
+  border-left: 3px solid var(--hot);
+}
+.pA .he {
+  max-width: none;
+  width: 100%;
+  margin: 0;
+  padding: 34px clamp(16px, 2.6cqw, 64px) 50px;
+  justify-items: start;
+  align-content: start;
+}
+.eg {
+  width: 100%;
+  margin-top: 34px;
+}
+.eg h2 {
+  font-size: 22px;
+  margin: 0;
+}
+.eg ul {
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+  gap: 18px;
+}
+.eg li {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  justify-items: start;
+  border: 1px dashed var(--bd);
+  border-radius: 6px;
+  padding: 20px 22px;
+  font-size: 17px;
+}
+.eg strong {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--ac);
+}
+.eg li p {
+  margin: 0;
+  color: var(--mu);
+}
+.pzi {
+  position: absolute;
+  right: 22px;
+  bottom: 12px;
+  z-index: 2;
+  width: 32px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--mu);
+}
+.pzi:hover {
+  color: var(--ink);
+  background: var(--hov);
+}
+.pzi svg {
+  width: 12px;
+  height: 12px;
+  fill: currentColor;
+}
+@container app (max-width: 859px) {
+  .pA .ov {
+    position: relative;
+  }
+  .pzi {
+    width: 44px;
+    height: 44px;
+  }
+}
+/* Room above the drawing for the highest page, so it never meets the line above it */
+@container app (min-width: 860px) {
+  .pA .rs > .rv {
+    padding-top: 5%;
+  }
+  .pA .hwd .iso {
+    margin-top: 26px;
   }
 }

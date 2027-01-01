@@ -3,7 +3,7 @@
    flow:  an example is loaded. Settles on that person, runs down both pins, then lights the page that fits both.
    Each phase is one number in S, so the drawing can always be redrawn from state. 99 means finished. */
 const TIMES = { intro: [350, 260, 260, 260, 650, 750, 850, 350, 900], flow: [140, 330, 360, 300, 560] };
-const REST = 4200, FADE = 380;
+const REST = 2000, FADE = 380;
 let clock = 0,
   waiting = null;
 /* The neutral drawing repeats only while nobody is using the form. ctl: whether to offer the pause control, which stays while paused. */

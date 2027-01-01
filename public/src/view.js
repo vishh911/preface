@@ -45,7 +45,8 @@ function iso(r, opt = {}) {
       st = i >= hp ? 'none' : sst(r, s);
     let x = 0,
       z = 0;
-    if (l === 'mid') z = 70 + i * 60;
+    // The opening drawing keeps its stack below the two labels. Elsewhere each sheet needs room for its own name.
+    if (l === 'mid') z = gen ? 52 + i * Math.min(60, 126 / Math.max(1, list.length - 1)) : 46 + i * 60;
     else if (l === 'seat') z = 24;
     else {
       const side = l === 'left' ? l : 'right';
@@ -53,7 +54,7 @@ function iso(r, opt = {}) {
       cnt[side]++;
       x = l === 'left' ? -off : off;
     }
-    pos[s] = { l, st, x, y: -z - (st === 'none' ? (opt.hero ? 120 : 70) : 0), z };
+    pos[s] = { l, st, x, y: -z - (st === 'none' ? 26 : 0), z };
   });
   const sheet = (s) => {
     const q = pos[s],
@@ -175,13 +176,12 @@ function hero() {
               : typed
                 ? `<p class="os" data-k="os-t"><b>Nothing checked yet</b> Research looks for a finding that connects their work to what you sell.</p>`
                 : `<p class="os" data-k="os-g"><b>How it works</b> Look for a finding that connects the prospect’s work to what you sell.</p>`;
-  const foot = idle(1)
-    ? b('pause', S.paused ? 'Play animation' : 'Pause animation', 'txt pz')
-    : done
+  const foot = done
     ? `${k ? `<span class="hint">Select a page to see ${stops ? 'what it says' : 'why it was kept or set aside'}.</span>` : ''}`
     : '';
   return (
     iso(run_, { hero: 1, tight: S.w < 1366, intro: S.intro, flow: S.flow, gen: !k, plain: typed, name: S.form.name.trim() }) +
+    (idle(1) ? `<button type="button" class="b pzi" data-act="pause" data-fk="pause:" aria-label="${S.paused ? 'Play' : 'Pause'} animation"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="${S.paused ? 'M3 1.5v9L10 6z' : 'M3 2h2v8H3zM7 2h2v8H7z'}"/></svg></button>` : '') +
     `<div class="oc" data-k="oc">${cap}<div class="hr">${foot}</div></div>`
   );
 }

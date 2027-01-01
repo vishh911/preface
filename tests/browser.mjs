@@ -56,6 +56,8 @@ const PARTS = {
       const p = await open(w, h), at = (s) => `${w}: ${s}`, file = (name, buffer) => p.setInputFiles('#im-file', { name, mimeType: 'text/csv', buffer: Buffer.from(buffer) }).then(() => p.waitForFunction(() => S.im && !S.im.busy)).then(() => p.waitForTimeout(30)), co = (x) => `${x} ${tag}${w}${engine[0]}`;
       await p.nav('next');
       ok((await p.$$('#app .ig em')).length === 9 && (await p.$$eval('#app .ig em', (l) => l.filter((e) => e.textContent === 'Planned').length)) === 8 && /not connected yet/.test(await p.text('.nk')), at('every unbuilt connection says Planned'));
+      for (const [v, n] of [['pre', 1], ['now', 1], ['plan', 8]]) { await p.hit('nf:' + v); await p.waitForTimeout(450); ok((await p.$$eval('#app .ig :is(section > ul > li, .hub, .lp p)', (l) => l.filter((e) => e.checkVisibility() && getComputedStyle(e).opacity === '1').length)) === n && (await p.getAttribute(`[data-fk="nf:${v}"]`, 'aria-pressed')) === 'true', at('status button shows only its boxes: ' + v)); }
+      await p.hit('nf:plan');
       await p.hit('import:n');
       ok(/Working preview/.test(await p.text('.im')) && /#import$/.test(p.url()), at('import opens from What’s next'));
       await file('bad.pdf', 'x');
@@ -413,7 +415,7 @@ const PARTS = {
       await p.hit('clearask:');
       await p.hit('clearyes:');
       await p.waitForFunction(() => !S.runs.length);
-      ok(/appear here after your first run/.test(await p.text()), at('history cleared'));
+      ok(/Everyone you research appears here/.test(await p.text()), at('history cleared'));
       await end(p, at(''));
     }
   },
@@ -574,14 +576,20 @@ const PARTS = {
       await p.hit('wipe:').catch(() => {});
       if (w < 860) await see();
       await p.waitForFunction(() => S.intro === 99, null, { timeout: 9000 });
-      ok(!(await p.has('[data-act=heroplay]')) && /Pause animation/.test(await p.text('.ov')), at('no Replay, pause offered'));
       await p.mouse.move(5, 5);
       await p.waitForFunction(() => S.intro < 99, null, { timeout: 9000 });
-      ok(true, at('loops by itself'));
+      ok(!/Pause animation/.test(await p.text()), at('the home drawing loops by itself, with no text button'));
       await p.hit('pause:');
-      await p.waitForTimeout(5200);
-      ok((await p.evaluate(() => S.intro === 99 && !S.dim)) && /Play animation/.test(await p.text('.ov')), at('pause holds still'));
+      await p.waitForTimeout(3200);
+      ok((await p.evaluate(() => S.intro === 99 && !S.dim)) && (await p.getAttribute('.pzi', 'aria-label')) === 'Play animation', at('the small icon holds it still'));
       await p.hit('pause:');
+      for (const v of ['how', 'next']) {
+        await p.nav(v);
+        await p.waitForTimeout(5000);
+        ok((await p.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running').length)) === 0 && !/Pause animation/.test(await p.text()), at(v + ': every animation ends within five seconds'));
+      }
+      await p.nav('new');
+      if (w < 860) await see();
       await p.waitForFunction(() => S.intro < 99);
       await p.fill('#f-name', 'P');
       ok((await p.evaluate(() => S.intro)) === 99, at('typing ends the animation'));

@@ -199,10 +199,11 @@ async function edit(env, sid, id, body) {
   return s ? json({ run: shown(r, s.ver) }) : oops(409, 'stale', 'This draft changed in another tab. Reload to see it.');
 }
 
-/* The parts of the guide closest to a question */
+/* The guide, closest parts first. Empty when nothing in it shares a word with the question, so no call is made for nonsense. */
 const guideFor = (q, n) => {
   const want = new Set(keywords(q));
-  return Object.fromEntries(GUIDE.map(([id, t, a, re]) => [`guide-${id}`, `About Preface. ${t} ${a}`, (re.test(q) ? 5 : 0) + keywords(`${t} ${a}`).filter((w) => want.has(w)).length]).filter((x) => x[2]).sort((a, b) => b[2] - a[2]).slice(0, n).map(([k, t]) => [k, t]));
+  const l = GUIDE.map(([id, t, a, re]) => [`guide-${id}`, `About Preface. ${t} ${a}`, (re.test(q) ? 5 : 0) + keywords(`${t} ${a}`).filter((w) => want.has(w)).length]).sort((a, b) => b[2] - a[2]);
+  return l[0][2] ? Object.fromEntries(l.slice(0, n).map(([k, t]) => [k, t])) : {};
 };
 /* A question asked away from any one result: how Preface works, or what this browser has saved */
 async function siteQuestion(env, sid, body) {
@@ -214,7 +215,7 @@ async function siteQuestion(env, sid, body) {
   if (!(await take(env, `a:${day}`, +env.ASKS_PER_DAY, till))) { await give(env, mine); return oops(429, 'quota', 'Preface has reached its free daily limit for typed questions. The suggested questions still work.'); }
   const l = await env.DB.prepare("SELECT status, json_extract(data, '$.p.name') AS name, json_extract(data, '$.p.company') AS company, json_extract(data, '$.account.tier') AS tier, json_extract(data, '$.reviewed') AS seen FROM runs WHERE sid = ?1 AND expires > ?2 ORDER BY created DESC LIMIT 12").bind(sid, Date.now()).all();
   const SAYS = { running: 'research in progress', review: 'has a draft ready for review', confirm: 'needs the title or employer confirmed', who: 'person could not be confirmed', hold: 'on hold, no reason to write was found', failed: 'not finished, technical problem', stopped: 'stopped by the rep' };
-  const more = guideFor(q, 4);
+  const more = guideFor(q, GUIDE.length);
   l.results.forEach((x, i) => { more[`saved-${i + 1}`] = `Saved research: ${x.name}, ${x.company}. ${x.seen ? 'Draft reviewed' : SAYS[x.status]}. Company fit: ${x.tier ? 'Tier ' + x.tier : 'unknown'}.`; });
   if (!Object.keys(more).length) return json({ answer: { ok: 0 } });
   try {
@@ -236,7 +237,7 @@ async function question(env, sid, id, body) {
   if (!(await take(env, `q:${id}`, ASKS_PER_RUN, till))) return oops(429, 'quota', 'You’ve asked as many typed questions as one run allows. The suggested questions still work.');
   if (!(await take(env, `a:${day}`, +env.ASKS_PER_DAY, till))) { await give(env, `q:${id}`); return oops(429, 'quota', 'Preface has reached its free daily limit for typed questions. The suggested questions still work.'); }
   try {
-    return json({ answer: await answer(env, r, JSON.parse(x.pool), q, guideFor(q, 2)) });
+    return json({ answer: await answer(env, r, JSON.parse(x.pool), q, guideFor(q, 4)) });
   } catch (e) {
     if (!(e instanceof ServiceError)) throw e;
     return oops(503, 'writer', 'The model service is busy, so this question wasn’t answered. The suggested questions still work.');

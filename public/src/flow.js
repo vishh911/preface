@@ -27,9 +27,9 @@ const plate = (i) => {
   return `<svg viewBox="0 0 104 98" aria-hidden="true">${art}</svg>`;
 };
 const ENDS = { khilan: 7, conflict: 3, shashank: 7, dock: 5 };
-function flow(k, { still, sel = null, paused } = {}) {
+function flow(k, { still, sel = null } = {}) {
   const end = ENDS[k], side = { shashank: [5, 'A colleague’s news: set aside, the next finding is used'] }[k];
-  return `<div class="fl${paused ? ' hush' : ''}" data-k="fl-${k}"><ol>${STEPS.map(([t, who, what, risk], i) => {
+  return `<div class="fl" data-k="fl-${k}"><ol>${STEPS.map(([t, who, what, risk], i) => {
     const hit = (i === end && end < 7) || side?.[0] === i, note = side?.[0] === i ? side[1] : risk;
     const face = `<span class="fpl">${plate(i)}</span><b>${t}</b><small>${who}</small>`;
     return `<li class="${i > end ? 'off' : hit && i === end ? 'halt' : ''}" style="--i:${i}">${still ? `<div class="fn">${face}</div>` : `<button type="button" class="fn" data-act="fstep" data-v="${i}" data-fk="fstep:${i}" aria-expanded="${sel === i}">${face}</button>`}<p class="fw">${what}</p>${note ? `<p class="fr${hit ? ' hit' : ''}">${note}</p>` : ''}</li>`;
@@ -56,13 +56,13 @@ const ROAD = [
 const wires = (dir) => `<svg class="wr ${dir}" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${[12.5, 37.5, 62.5, 87.5].map((y, i) => { const d = dir === 'in' ? `M0 ${y}C60 ${y} 40 50 100 50` : `M0 50C60 50 40 ${y} 100 ${y}`; return `<path class="w0" d="${d}"/><path class="w1" style="--i:${i}" pathLength="1" d="${d}"/>`; }).join('')}</svg>`;
 const igCard = ([t, d, live_]) => (live_ ? `<li class="wp"><b>${t}</b><em>Working preview</em><p>${d}</p>${b('import', 'Try it', 'txt', 'n')}</li>` : `<li><b>${t}</b><em>Planned</em><p>${d}</p></li>`);
 const nextView = () =>
-  `<div class="nx"><div class="hwh"><div><h1 tabindex="-1">What’s next</h1><p class="ld">Preface works on its own today, for one prospect or a short list. This is how it could fit into the tools a sales team already uses.</p></div><div class="nk"><span class="k1">Working today</span><span class="k3">Working preview</span><span class="k2">Planned, not connected yet</span>${motionBtn()}</div></div>
-  <div class="ig${S.still ? ' hush' : ''}"><section><h2>Bring in</h2><ul>${PULL.map(igCard).join('')}</ul></section>${wires('in')}<section class="hub"><h2>Preface today</h2>${iso(sample('khilan'), { hero: 1, tight: 1, gen: 1 })}<ol><li>Research</li><li>Evidence checks</li><li>Draft</li><li>Your review</li></ol><p>Every planned connection passes through the same checks and your review.</p></section>${wires('out')}<section><h2>Hand over</h2><ul>${PUSH.map(igCard).join('')}</ul></section>
-  <div class="lp"><svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path class="w0" d="M92 0V20H50V0"/><path class="w1" pathLength="1" d="M92 0V20H50V0"/></svg><p><b>Learn from results</b><em>Planned</em> Replies, edits and rejected drafts suggest better targeting. You approve each change.</p></div></div>
+  `<div class="nx"><div class="hwh"><div><h1 tabindex="-1">What’s next</h1><p class="ld">Preface works on its own today, for one prospect or a short list. This is how it could fit into the tools a sales team already uses.</p></div><div class="nk" role="group" aria-label="Show by status">${[['now', 'Working today', 'k1'], ['pre', 'Working preview', 'k3'], ['plan', 'Planned, not connected yet', 'k2']].map(([v, t, c]) => b('nf', t, 'nkb ' + c, v, `aria-pressed="${S.nf === v}"`)).join('')}${S.nf ? b('nf', 'Show all', 'txt', S.nf + ' ') : ''}</div></div>
+  <div class="ig${S.nf ? ' only ' + S.nf : ''}"><section><h2>Bring in</h2><ul>${PULL.map(igCard).join('')}</ul></section>${wires('in')}<section class="hub"><h2>Preface today</h2>${iso(sample('khilan'), { hero: 1, tight: 1, gen: 1 })}<ol><li>Research</li><li>Evidence checks</li><li>Draft</li><li>Your review</li></ol><p>Every planned connection passes through the same checks and your review.</p></section>${wires('out')}<section><h2>Hand over</h2><ul>${PUSH.map(igCard).join('')}</ul></section>
+  <div class="lp"><svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path class="w0" d="M92 0V11H50V0M50 11V20"/><path class="w1" pathLength="1" d="M92 0V11H50V0"/></svg><p><b>Learn from results</b><em>Planned</em> Replies, edits and rejected drafts suggest better targeting. You approve each change.</p></div></div>
   <div class="rd3">${ROAD.map(([t, w, l]) => `<section><h2>${t}</h2><p class="cn">${w}</p><ul>${l.map((x) => `<li>${x}</li>`).join('')}</ul></section>`).join('')}</div></div>`;
-const motionBtn = () => (calm.matches ? '' : b('fpause', S.still ? 'Play animation' : 'Pause animation', 'txt'));
 Object.assign(ACT, {
   fstep: (v) => { S.fs = S.fs === +v ? null : +v; },
-  fpause: () => { S.still = S.still ? 0 : 1; },
+  casego: (k) => { ACT.how(); ACT.case(k); },
+  nf: (v) => { S.nf = S.nf === v.trim() ? '' : v.trim(); },
   next: () => { flush(); Object.assign(S, { view: 'next', menu: 0, msg: '' }); },
 });

@@ -106,14 +106,14 @@ const fresh = (keep = {}) => ({
   ht: '',
   how: 'khilan',
   fs: null, // step opened in the flow diagram
-  still: 0, // flow diagrams paused
+  paused: 0, // opening drawing
+  nf: '', // What's next: show only parts with this status
   queue: [], // prospects waiting their turn
   im: null, // the file being imported
   left: null, // new research still allowed today
   talk: {},
   panel: 0, // the assistant // questions asked, kept per run
   menu: 0,
-  paused: 0,
   dim: 0,
   whoErr: '',
   intro: 99,
@@ -471,7 +471,7 @@ const histNote = () =>
   `<p class="hint">Only this browser can open these runs. Each one is deleted after 24 hours. ${S.ask ? `Delete all ${S.runs.length} now? ${b('clearyes', 'Delete history', 'txt')} ${b('clearno', 'Keep it', 'txt')}` : b('clearask', 'Clear history', 'txt')}</p>${S.msg ? `<p class="err" role="alert">${esc(S.msg)}</p>` : ''}`;
 const histEmpty = () =>
   S.load === 'ok'
-    ? `<div class="he"><h1 tabindex="-1">All research</h1><p>Your research will appear here after your first run.</p>${b('new', 'New research', 'pri', 'e')}</div>`
+    ? `<div class="he"><h1 tabindex="-1">All research</h1><p class="ld">Everyone you research appears here with the decision, the reason and the next step.</p><div class="row">${b('new', 'New research', 'pri big', 'e')}${b('import', 'Import a list', 'sec big', 'e')}</div>${egList()}</div>`
     : S.load === 'wait'
       ? `<div class="he"><h1 tabindex="-1">All research</h1><p>Loading your saved research.</p></div>`
       : `<div class="he"><h1 tabindex="-1">All research</h1><p>We couldn’t load your saved research. Check your connection, or try again in a moment.</p>${b('reload', 'Try again', 'pri')}</div>`;
@@ -636,6 +636,10 @@ const replace = (form, ex = null) => {
   Object.assign(S, { form, ex, from: null, err: {}, fail: null, key: null });
 };
 const ACT = {
+  pause: () => {
+    S.paused = S.paused ? 0 : 1;
+    animate(S.paused ? null : 'intro');
+  },
   theme: () => {
     S.dark = !S.dark;
     try {
@@ -710,11 +714,6 @@ const ACT = {
     if (m) for (const k of MINE) if (S.form[k] === m[k]) S.form[k] = '';
     focusOn = 'f-offer';
     say('Saved seller details cleared from this device.');
-  },
-  pause: () => {
-    S.paused = S.paused ? 0 : 1;
-    if (S.paused) animate(null);
-    else animate('intro');
   },
   reload: () => boot(),
   resume: () => {
